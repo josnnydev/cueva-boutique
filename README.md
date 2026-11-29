@@ -24,6 +24,7 @@ El catálogo viaja **dentro del HTML generado en cada build**. El visitante no c
 - Registro anónimo de visitas con `sendBeacon`: cuenta páginas y productos vistos sin guardar IPs ni datos personales.
 - SEO con Open Graph, Twitter Card, JSON-LD (`ElectronicsStore`, `WebSite`, `ItemList`, `FAQPage`), `robots.txt` y `sitemap.xml`.
 - Versión visible en el pie y actualizada en cada despliegue.
+- Fuentes autoalojadas (Cormorant Garamond y Jost): sin peticiones a Google Fonts, con `preload` de las dos más críticas y caché de 1 año.
 - Diseño responsive y respaldo estático sin JavaScript.
 
 ### Panel de administración
@@ -534,6 +535,7 @@ El HTML, CSS y JS originales siguen en la raíz. El respaldo previo al CMS está
 
 ## 13. Historial
 
+- **1.7.1** — 29/11/2026: fuentes autoalojadas. Se eliminan las peticiones a `fonts.googleapis.com` y `fonts.gstatic.com`; solo se incluyen los subconjuntos `latin` y `latin-ext` (18 `.woff2`, ~524 KB), con `preload` de Jost 400 y Cormorant Garamond 600, caché de 1 año `immutable` y CSP reducida a `font-src 'self'`.
 - **1.7.0** — 29/11/2026: migración a Bun (instalación, scripts, tests y build), `bun.lock` como único lockfile, build de Netlify explícito con `bun install --frozen-lockfile`, descarga de imágenes en paralelo, eliminación de `ws` y su configuración de Realtime, y bundle de la API ~11 % más pequeño. Las Functions siguen en Node 22.
 - **1.6.0** — 10/11/2026: optimización para los planes gratuitos. Catálogo 100 % estático (sin Functions ni Supabase por visita), sin polling, consultas con columnas explícitas y límites, índices, estadísticas agregadas en Postgres, una llamada por visita, limpieza de `rate_limits` con `pg_cron`, caché larga, `srcset`/lazy loading, PNG fuera del despliegue y lazy load del panel.
 - **1.5.1** — 10/11/2026: RLS en todas las tablas, Storage solo para administradores, Cloudflare Turnstile, honeypot, rate limit y cabeceras de seguridad (CSP, HSTS, DENY).
