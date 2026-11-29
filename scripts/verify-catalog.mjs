@@ -155,7 +155,7 @@ async function main() {
   if (base) {
     await verifyRemote(base);
   } else {
-    note("Sin URL: solo se verifica el build local (usa `npm run verify -- https://tu-sitio`).");
+    note("Sin URL: solo se verifica el build local (usa `bun run verify -- https://tu-sitio`).");
   }
 
   await verifyLocalBuild();

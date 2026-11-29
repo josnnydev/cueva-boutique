@@ -2,8 +2,9 @@
 
 Tienda de audio, relojes, cables y lifestyle con un **CMS propio** para administrar el catálogo sin tocar código. Todo funciona con servicios gratuitos:
 
+- **Bun** como gestor de paquetes, runtime de scripts, runner de tests y del build.
 - **React + TypeScript** para el panel `/admin`.
-- **Netlify Functions** solo para la API del panel, pedidos/visitas y rate limit.
+- **Netlify Functions** (Node 22) solo para la API del panel, pedidos/visitas y rate limit.
 - **Supabase** para PostgreSQL, autenticación y Storage.
 - **Netlify** para hosting, CDN y builds automáticos.
 
@@ -15,7 +16,7 @@ El catálogo viaja **dentro del HTML generado en cada build**. El visitante no c
 
 ### Tienda
 
-- 34 productos reales en 5 categorías: audífonos, cables, accesorios, relojes y lifestyle.
+- 35 productos reales en 5 categorías: audífonos, cables, accesorios, relojes y lifestyle.
 - Carrito con cantidades, total, ahorro y pedido completo por WhatsApp.
 - Ofertas flash diarias: 6 productos distintos por día, 3 con 15% y 3 con 10%.
 - Contador de oferta hasta medianoche, filtros por categoría/descuento y botón Compartir.
@@ -56,7 +57,7 @@ Cambio guardado ──► API en vivo del panel
                 └──► Build hook de Netlify (HTML estático, JSON-LD, sitemap)
 ```
 
-- **Catálogo estático:** el build consulta Supabase una vez y escribe las 34 tarjetas en el HTML. Una visita normal no invoca Functions ni consulta la base de datos.
+- **Catálogo estático:** el build consulta Supabase una vez y escribe las 35 tarjetas en el HTML. Una visita normal no invoca Functions ni consulta la base de datos.
 - **Build bajo demanda:** al guardar un producto se pide un build (máximo uno cada 10 minutos; las fotos fuerzan uno). El build regenera tarjetas, imágenes locales, JSON-LD, sitemap y versión.
 - **Respaldo:** `scripts/build-store.mjs` copia la tienda actual y solo la regenera si Supabase responde. Si el catálogo remoto falla o está vacío, publica el HTML anterior.
 - **Sin polling:** no hay refrescos cada 60 s ni al volver a la pestaña. Las ofertas rotan con un temporizador que despierta a medianoche.
@@ -83,13 +84,15 @@ Cambio guardado ──► API en vivo del panel
 │   └── seed.sql                # categorías y ajustes iniciales
 ├── scripts/
 │   ├── build-store.mjs         # build de la tienda + catálogo estático
-│   ├── seed-catalog.mjs        # migra los 34 productos actuales
+│   ├── seed-catalog.mjs        # migra los 35 productos actuales
 │   ├── backup.mjs              # exporta tablas e imágenes
 │   ├── verify-catalog.mjs      # comprueba el catálogo publicado
 │   └── render-card.mjs         # renderer de tarjetas
 ├── assets/img/productos/       # imágenes locales de respaldo
-├── netlify.toml                # build, funciones, redirects y cabeceras
+├── netlify.toml                # build con Bun, funciones, redirects y cabeceras
 ├── package.json
+├── bun.lock                    # único lockfile (npm ya no se usa)
+├── .bun-version                # versión de Bun para Netlify
 └── .env.example
 ```
 
@@ -97,10 +100,17 @@ Cambio guardado ──► API en vivo del panel
 
 ## 3. Requisitos
 
-- Node.js 20 o superior.
+- [Bun](https://bun.sh) 1.4 o superior (instalación, scripts, tests y build).
+- Node.js 22 o superior solo si quieres ejecutar las Functions en local sin Bun.
 - Cuenta gratuita de [Supabase](https://supabase.com).
 - Cuenta gratuita de [Netlify](https://netlify.com).
 - Cuenta de GitHub (recomendada para el despliegue continuo).
+
+Instala Bun con:
+
+```bash
+curl -fsSL https://bun.sh/install | bash
+```
 
 No hace falta tarjeta, servidor propio ni servicios de pago.
 
@@ -186,7 +196,7 @@ Opción B — con el script de administrador (crea el usuario, lo confirma y act
 
 ```bash
 # Rellena ADMIN_EMAIL y ADMIN_PASSWORD en .env
-npm run admin
+bun run admin
 ```
 
 La contraseña debe tener al menos 8 caracteres. Después puedes cambiarla desde **Ajustes → Seguridad**.
@@ -254,19 +264,19 @@ ADMIN_NAME=Administrador
 Instala dependencias:
 
 ```bash
-npm install
+bun install
 ```
 
-Migra los 34 productos actuales a Supabase (sube sus fotos incluidas):
+Migra los 35 productos actuales a Supabase (sube sus fotos incluidas):
 
 ```bash
-npm run seed
+bun run seed
 ```
 
 Antes o después del seed, comprueba toda la configuración con:
 
 ```bash
-npm run doctor
+bun run doctor
 ```
 
 El diagnóstico revisa variables, tablas, bucket, productos, fotos y administradores, sin mostrar claves.
@@ -277,10 +287,10 @@ El script es idempotente: actualiza productos por `slug`, conserva los anchors `
 
 ```bash
 # Panel en modo desarrollo (proxy a http://localhost:8888)
-npm run dev
+bun run dev
 
 # API + tienda con Netlify CLI (recomendado para probar todo)
-npx netlify-cli dev
+bunx netlify-cli dev
 ```
 
 Abre:
@@ -293,24 +303,40 @@ Si no usas Netlify CLI, el panel de Vite en `http://localhost:5173/admin/` neces
 ### Build y verificación
 
 ```bash
-npm run typecheck
-npm test
-npm run build
-npm run verify
+bun run typecheck
+bun test
+bun run build
+bun run verify
 ```
 
-`npm run build`:
+`bun run build`:
 
 1. Copia la tienda a `dist/`.
 2. Consulta Supabase y regenera tarjetas, imágenes, JSON-LD, sitemap y versión.
+   Las imágenes de Storage se descargan en paralelo (8 productos y 4 fotos a la vez).
 3. Compila el panel React en `dist/admin`.
 
 Si faltan las variables de Supabase, el build publica la tienda actual sin romperse.
 
+Bun carga `.env` automáticamente, así que los scripts de mantenimiento (`seed`, `admin`, `backup`, `doctor`) ya no necesitan `--env-file`.
+
+#### Rendimiento medido
+
+Tiempos reales del proyecto en una máquina de desarrollo, antes y después de migrar a Bun:
+
+| Tarea | Node + npm | Bun | Mejora |
+| --- | --- | --- | --- |
+| Instalación limpia | 10,0 s | 3,7 s | ~2,7× más rápido |
+| Tests | 0,34 s | 0,10 s | ~3× más rápido |
+| Build de la tienda | 29,9 s | ~2 s | ~15× más rápido |
+| Build completo | ~32 s | ~4,7 s | ~7× más rápido |
+
+El build de la tienda mejora sobre todo por la descarga paralela de imágenes (8 productos y 4 fotos simultáneas) y por usar el runtime de Bun. El bundle de la Function baja ~124 KB (11 %) al eliminar `ws`, porque Node 22 y Bun ya exponen `WebSocket` global.
+
 Para verificar el sitio publicado:
 
 ```bash
-npm run verify -- https://cueva-boutique.netlify.app
+bun run verify -- https://cueva-boutique.netlify.app
 ```
 
 Comprueba el catálogo público, anchors, imágenes, versión y que el panel esté compilado.
@@ -322,9 +348,10 @@ Comprueba el catálogo público, anchors, imágenes, versión y que el panel est
 1. Sube el proyecto a un repositorio de GitHub (**sin** `.env`, `node_modules` ni `dist`).
 2. En Netlify: **Add new site → Import an existing project → GitHub**.
 3. Selecciona el repositorio. Netlify lee `netlify.toml`:
-   - Build command: `npm run build`
+   - Build command: `bun install --frozen-lockfile && bun run build`
+   - Bun: `BUN_VERSION = "1.4.5"` (el build instala y compila con Bun).
    - Publish directory: `dist`
-   - Functions: `netlify/functions`
+   - Functions: `netlify/functions` (runtime Node 22).
 4. En **Site configuration → Environment variables** añade:
 
 ```env
@@ -463,7 +490,7 @@ Medidas incluidas:
 Supabase Free no incluye backups automáticos. Ejecuta periódicamente:
 
 ```bash
-npm run backup
+bun run backup
 ```
 
 Guarda `backups/<fecha>/` con las tablas en JSON y las imágenes descargadas. La carpeta `backups/` está en `.gitignore`.
@@ -507,6 +534,7 @@ El HTML, CSS y JS originales siguen en la raíz. El respaldo previo al CMS está
 
 ## 13. Historial
 
+- **1.7.0** — 29/11/2026: migración a Bun (instalación, scripts, tests y build), `bun.lock` como único lockfile, build de Netlify explícito con `bun install --frozen-lockfile`, descarga de imágenes en paralelo, eliminación de `ws` y su configuración de Realtime, y bundle de la API ~11 % más pequeño. Las Functions siguen en Node 22.
 - **1.6.0** — 10/11/2026: optimización para los planes gratuitos. Catálogo 100 % estático (sin Functions ni Supabase por visita), sin polling, consultas con columnas explícitas y límites, índices, estadísticas agregadas en Postgres, una llamada por visita, limpieza de `rate_limits` con `pg_cron`, caché larga, `srcset`/lazy loading, PNG fuera del despliegue y lazy load del panel.
 - **1.5.1** — 10/11/2026: RLS en todas las tablas, Storage solo para administradores, Cloudflare Turnstile, honeypot, rate limit y cabeceras de seguridad (CSP, HSTS, DENY).
 - **1.5.0** — 10/11/2026: estadísticas de visitas anónimas en el panel con Supabase (hoy, 7 y 30 días, únicos por día, gráfico, top de páginas y referrers); registro con `sendBeacon`, RLS de solo inserción y exclusión de administradores y bots.

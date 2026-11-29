@@ -1,9 +1,4 @@
-import {
-  createClient,
-  type SupabaseClient,
-  type WebSocketLikeConstructor
-} from "@supabase/supabase-js";
-import ws from "ws";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { env } from "./env";
 
 let adminClient: SupabaseClient | null = null;
@@ -20,8 +15,8 @@ export function getSupabase(): SupabaseClient {
         autoRefreshToken: false,
         detectSessionInUrl: false
       },
-      // Netlify Functions corre en Node 20, que no trae WebSocket global.
-      realtime: { transport: ws as unknown as WebSocketLikeConstructor },
+      // Node 22 ya trae WebSocket global. La API no usa Realtime, así que no
+      // se configura transport ni se carga `ws` en el bundle de la Function.
       global: {
         headers: { "X-Client-Info": "cueva-cms-functions" }
       }
@@ -45,7 +40,6 @@ export function createAuthClient(): SupabaseClient {
       autoRefreshToken: false,
       detectSessionInUrl: false
     },
-    realtime: { transport: ws as unknown as WebSocketLikeConstructor },
     global: {
       headers: { "X-Client-Info": "cueva-cms-auth" }
     }

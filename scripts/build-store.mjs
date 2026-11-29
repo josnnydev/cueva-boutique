@@ -16,6 +16,27 @@ function log(message) {
   console.log(`[build-store] ${message}`);
 }
 
+// Descarga en paralelo con un límite: suficiente para tumbar la latencia de
+// Storage sin abrir cien conexiones a la vez.
+async function mapLimit(items, limit, mapper) {
+  const results = new Array(items.length);
+  let next = 0;
+
+  async function worker() {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await mapper(items[index], index);
+    }
+  }
+
+  const workers = Array.from(
+    { length: Math.min(Math.max(1, limit), items.length) },
+    () => worker()
+  );
+  await Promise.all(workers);
+  return results;
+}
+
 function supabaseKey() {
   return String(
     process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || ""
@@ -250,41 +271,36 @@ async function generateCatalog() {
   const offers = (offersRow?.value || {});
   const currencySymbol = store.currencySymbol || "$";
 
-  const products = [];
-  for (const row of rows) {
+  const products = await mapLimit(rows, 8, async (row) => {
     const galleryRows = galleryByProduct.get(row.id) || [];
-    const gallery = [];
 
-    if (galleryRows.length) {
-      const mirrored = await Promise.all(
-        galleryRows.map(async (image) => {
-          const key = image.is_primary ? row.slug : `${row.slug}-${String(image.id).slice(0, 8)}`;
-          const full = await mirrorImage(
+    const gallery = (
+      await mapLimit(galleryRows, 4, async (image) => {
+        const key = image.is_primary ? row.slug : `${row.slug}-${String(image.id).slice(0, 8)}`;
+        const [full, thumb] = await Promise.all([
+          mirrorImage(
             url,
             image.storage_path,
             row.slug,
             "full",
             Boolean(image.thumb_path),
             key
-          );
-          const thumb = image.thumb_path
-            ? await mirrorImage(url, image.thumb_path, row.slug, "thumb", true, key)
-            : full;
+          ),
+          image.thumb_path
+            ? mirrorImage(url, image.thumb_path, row.slug, "thumb", true, key)
+            : null
+        ]);
 
-          if (!full) return null;
-          return {
-            src: full,
-            thumb: thumb || full,
-            alt: image.alt || row.name,
-            width: image.width || 480,
-            height: image.height || 480
-          };
-        })
-      );
-      for (const item of mirrored) {
-        if (item) gallery.push(item);
-      }
-    }
+        if (!full) return null;
+        return {
+          src: full,
+          thumb: thumb || full,
+          alt: image.alt || row.name,
+          width: image.width || 480,
+          height: image.height || 480
+        };
+      })
+    ).filter(Boolean);
 
     if (!gallery.length) {
       log(`El producto ${row.slug} no tiene fotos; se usará la imagen de la tienda.`);
@@ -292,7 +308,7 @@ async function generateCatalog() {
 
     const primary = gallery[0];
 
-    products.push({
+    return {
       slug: row.slug,
       anchor: row.legacy_anchor || `product-${row.slug}`,
       name: row.name,
@@ -316,8 +332,8 @@ async function generateCatalog() {
       imageHeight: primary?.height || 480,
       currencySymbol,
       currency: store.currency || "DOP"
-    });
-  }
+    };
+  });
 
   const indexPath = path.join(dist, "index.html");
   let html = await fs.readFile(indexPath, "utf8");

@@ -61,7 +61,7 @@ if (sessionSecret.length >= 32) ok("SESSION_SECRET tiene 32+ caracteres");
 else bad("Falta SESSION_SECRET o tiene menos de 32 caracteres");
 
 if (!url || !serviceKey) {
-  console.log("\nCompleta .env y vuelve a ejecutar: npm run doctor\n");
+  console.log("\nCompleta .env y vuelve a ejecutar: bun run doctor\n");
   process.exitCode = 1;
 } else {
   const supabase = createSupabaseClient(url, serviceKey);
@@ -117,13 +117,13 @@ if (!url || !serviceKey) {
     ok(`${counts.products} productos`);
     steps.push("Abre /admin/ y revisa que los productos tengan foto.");
   } else {
-    bad("No hay productos: ejecuta npm run seed");
+    bad("No hay productos: ejecuta bun run seed");
   }
 
   if (counts.product_images > 0) {
     ok(`${counts.product_images} fotos registradas`);
   } else {
-    bad("No hay fotos registradas: ejecuta npm run seed");
+    bad("No hay fotos registradas: ejecuta bun run seed");
   }
 
   console.log("\nAdministrador:");

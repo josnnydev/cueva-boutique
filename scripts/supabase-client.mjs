@@ -1,8 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
-import ws from "ws";
 
-// Node 20 no expone WebSocket global y supabase-js inicializa Realtime
-// aunque no se use. Le pasamos `ws` para que funcione en local y en Netlify.
+// Node 22 y Bun ya exponen WebSocket global. La app no usa Realtime, así que
+// no hace falta el transport `ws` ni esa dependencia.
 export function createSupabaseClient(url, key, options = {}) {
   return createClient(url, key, {
     ...options,
@@ -11,10 +10,6 @@ export function createSupabaseClient(url, key, options = {}) {
       autoRefreshToken: false,
       detectSessionInUrl: false,
       ...(options.auth || {})
-    },
-    realtime: {
-      transport: ws,
-      ...(options.realtime || {})
     }
   });
 }

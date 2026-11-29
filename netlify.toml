@@ -1,8 +1,15 @@
 [build]
-  command = "npm run build"
+  # Instalación y build con Bun. El comando es explícito para no depender de la
+  # detección automática del lockfile. Las Functions siguen ejecutándose en Node 22.
+  command = "bun install --frozen-lockfile && bun run build"
   publish = "dist"
 
 [build.environment]
+  # Bun instala dependencias y ejecuta el build; NPM_FLAGS evita que Netlify
+  # haga además una instalación con npm.
+  BUN_VERSION = "1.4.5"
+  NPM_FLAGS = "--dry-run"
+  # Runtime de las Netlify Functions.
   NODE_VERSION = "22"
 
 [dev]
