@@ -9,7 +9,15 @@ const root = path.resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 const dist = path.join(root, "dist");
 const imageDir = path.join(dist, "assets", "img", "productos");
 
-const COPY_FILES = ["index.html", "robots.txt", "sitemap.xml", "404.html"];
+const COPY_FILES = [
+  "index.html",
+  "offline.html",
+  "manifest.webmanifest",
+  "sw.js",
+  "robots.txt",
+  "sitemap.xml",
+  "404.html"
+];
 const COPY_DIRS = ["css", "js", "assets"];
 
 function log(message) {
@@ -392,8 +400,26 @@ async function generateCatalog() {
   log(`Catálogo generado: ${products.length} productos · versión ${version}.`);
 }
 
+// Cada despliegue estrena nombre de caché. Así el SW nuevo toma el control,
+// elimina las cachés viejas y no deja imágenes o CSS atrapados en la versión
+// anterior. El sello cambia aunque solo cambien productos, no la versión.
+async function stampServiceWorker() {
+  const swPath = path.join(dist, "sw.js");
+  if (!existsSync(swPath)) return;
+
+  const stamp = Date.now().toString(36);
+  const source = await fs.readFile(swPath, "utf8");
+  await fs.writeFile(
+    swPath,
+    source.replace(/__CACHE_VERSION__/g, stamp),
+    "utf8"
+  );
+  log(`Service worker versionado: ${stamp}.`);
+}
+
 async function main() {
   await copyBase();
+  await stampServiceWorker();
   try {
     await generateCatalog();
   } catch (error) {

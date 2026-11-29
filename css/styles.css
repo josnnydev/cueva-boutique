@@ -4258,3 +4258,109 @@ body.share-open {
   font-weight: 500;
   letter-spacing: 0.04em;
 }
+
+/* PWA: botón de instalación e instrucciones iOS
+   ========================================================================== */
+.footer__meta {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  flex-wrap: wrap;
+}
+
+.install-app {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid rgba(248, 243, 236, 0.22);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--gold-light);
+  font-family: var(--sans);
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: border-color 0.25s ease, background-color 0.25s ease, color 0.25s ease;
+}
+
+.install-app svg {
+  width: 14px;
+  height: 14px;
+}
+
+.install-app:hover,
+.install-app:focus-visible {
+  border-color: rgba(231, 199, 142, 0.55);
+  background: rgba(231, 199, 142, 0.08);
+  color: var(--cream);
+}
+
+.install-hint {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  background: rgba(7, 7, 11, 0.62);
+  backdrop-filter: blur(4px);
+}
+
+.install-hint__card {
+  width: min(100%, 24rem);
+  padding: 1.6rem;
+  border: 1px solid rgba(231, 199, 142, 0.24);
+  border-radius: 1.4rem;
+  background: var(--ink);
+  color: var(--cream);
+  box-shadow: var(--shadow);
+  text-align: center;
+}
+
+.install-hint__eyebrow {
+  margin: 0 0 0.35rem;
+  color: var(--gold-light);
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.install-hint__card h2 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 1.9rem;
+  font-weight: 600;
+  line-height: 1.05;
+}
+
+.install-hint__card p {
+  margin: 0.9rem 0 0;
+  color: rgba(248, 243, 236, 0.75);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.install-hint__close {
+  margin-top: 1.2rem;
+  padding: 0.55rem 1.1rem;
+  border: 1px solid rgba(248, 243, 236, 0.22);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--cream);
+  font-family: var(--sans);
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.install-hint__close:hover,
+.install-hint__close:focus-visible {
+  border-color: var(--gold-light);
+  color: var(--gold-light);
+}
+
+body.install-hint-open {
+  overflow: hidden;
+}

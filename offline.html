@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#211a17">
+  <meta name="robots" content="noindex">
+  <title>Sin conexión · Cueva Boutique</title>
+  <style>
+    :root {
+      --ink: #211a17;
+      --ink-soft: #5f524b;
+      --cream: #f8f3ec;
+      --paper: #fffdf9;
+      --gold: #c69a4b;
+      --gold-light: #e7c78e;
+      --serif: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+      --sans: "Jost", "Helvetica Neue", Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 1.5rem;
+      background:
+        radial-gradient(circle at 80% 0%, rgba(198, 154, 75, 0.18), transparent 45%),
+        var(--cream);
+      color: var(--ink);
+      font-family: var(--sans);
+      text-align: center;
+    }
+
+    main {
+      width: min(100%, 30rem);
+      padding: clamp(1.8rem, 5vw, 3rem);
+      border: 1px solid rgba(33, 26, 23, 0.12);
+      border-radius: 1.75rem;
+      background: var(--paper);
+      box-shadow: 0 28px 70px -35px rgba(33, 26, 23, 0.42);
+    }
+
+    img {
+      width: 88px;
+      height: 88px;
+      border-radius: 1.2rem;
+      box-shadow: 0 12px 30px -18px rgba(33, 26, 23, 0.6);
+    }
+
+    .eyebrow {
+      margin: 1.2rem 0 0.35rem;
+      color: var(--gold);
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: clamp(2.2rem, 8vw, 3rem);
+      font-weight: 600;
+      line-height: 1;
+    }
+
+    p {
+      margin: 1rem auto 0;
+      max-width: 24rem;
+      color: var(--ink-soft);
+      font-size: 1rem;
+      line-height: 1.6;
+    }
+
+    .actions {
+      margin-top: 1.7rem;
+      display: flex;
+      justify-content: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+
+    a {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0.8rem 1.4rem;
+      border-radius: 999px;
+      background: var(--ink);
+      color: var(--cream);
+      font-size: 0.85rem;
+      font-weight: 500;
+      letter-spacing: 0.03em;
+      text-decoration: none;
+    }
+
+    a.secondary {
+      background: transparent;
+      color: var(--ink);
+      border: 1px solid rgba(33, 26, 23, 0.2);
+    }
+
+    .hint {
+      margin-top: 1.4rem;
+      color: var(--ink-soft);
+      font-size: 0.78rem;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <img src="assets/icons/icon-192.png" alt="Cueva Boutique" width="88" height="88">
+    <p class="eyebrow">Cueva Boutique</p>
+    <h1>Sin conexión</h1>
+    <p>Revisa tu internet e inténtalo de nuevo. Si ya visitaste la tienda, algunas páginas pueden abrirse desde la caché.</p>
+    <div class="actions">
+      <a href="/">Reintentar</a>
+      <a class="secondary" href="/offline.html">Seguir aquí</a>
+    </div>
+    <p class="hint">Tus pedidos por WhatsApp se envían cuando vuelvas a tener conexión.</p>
+  </main>
+</body>
+</html>
