@@ -541,6 +541,7 @@ El HTML, CSS y JS originales siguen en la raíz. El respaldo previo al CMS está
 
 ## 13. Historial
 
+- **1.8.1** — 01/12/2026: acceso a «Instalar app» desde el encabezado y el menú deslizante (móvil), con el mismo flujo de iOS. Nuevo diálogo «Compartir tienda» con enlaces directos a WhatsApp e Instagram y opción de copiar el enlace; en móvil, Instagram usa el menú nativo del sistema cuando está disponible.
 - **1.8.0** — 29/11/2026: PWA instalable. Manifest con iconos 192/512/maskable generados desde el logo, service worker con caché versionada por despliegue (estáticos cache-first; HTML y `/api/public/catalog` network-first), limpieza de cachés viejas, `skipWaiting` + `clients.claim`, página offline autocontenida y botón «Instalar app» con instrucciones para iOS. `/admin`, autenticación, Supabase y WhatsApp quedan fuera de la caché.
 - **1.7.1** — 29/11/2026: fuentes autoalojadas. Se eliminan las peticiones a `fonts.googleapis.com` y `fonts.gstatic.com`; solo se incluyen los subconjuntos `latin` y `latin-ext` (18 `.woff2`, ~524 KB), con `preload` de Jost 400 y Cormorant Garamond 600, caché de 1 año `immutable` y CSP reducida a `font-src 'self'`.
 - **1.7.0** — 29/11/2026: migración a Bun (instalación, scripts, tests y build), `bun.lock` como único lockfile, build de Netlify explícito con `bun install --frozen-lockfile`, descarga de imágenes en paralelo, eliminación de `ws` y su configuración de Realtime, y bundle de la API ~11 % más pequeño. Las Functions siguen en Node 22.
