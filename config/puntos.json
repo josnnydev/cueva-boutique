@@ -1,0 +1,9 @@
+{
+  "puntosPorCada": 100,
+  "puntosCanje": 50,
+  "descuentoCanje": 250,
+  "maxCanjePorPedido": 1,
+  "vigenciaMeses": 12,
+  "telefonoLongitud": 10,
+  "telefonoPrefijos": ["809", "829", "849"]
+}

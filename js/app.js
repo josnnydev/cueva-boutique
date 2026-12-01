@@ -49,6 +49,61 @@
   }
 
   /* ----------------------------------------------------------------------
+     Puntos Cueva
+     ---------------------------------------------------------------------- */
+  var puntos = Object.assign(
+    {
+      puntosPorCada: 100,
+      puntosCanje: 50,
+      descuentoCanje: 250,
+      maxCanjePorPedido: 1,
+      vigenciaMeses: 12,
+      telefonoLongitud: 10,
+      telefonoPrefijos: ["809", "829", "849"]
+    },
+    cfg.puntos || {}
+  );
+
+  function normalizarTelefono(value) {
+    var digits = String(value || "").replace(/\D/g, "");
+    if (digits.length === 11 && digits.charAt(0) === "1") {
+      digits = digits.slice(1);
+    }
+    if (digits.length !== Number(puntos.telefonoLongitud || 10)) {
+      return "";
+    }
+    var prefixes = puntos.telefonoPrefijos || [];
+    if (prefixes.length && prefixes.indexOf(digits.slice(0, 3)) === -1) {
+      return "";
+    }
+    return digits;
+  }
+
+  function puntosGanadosPor(total) {
+    var cada = Math.max(1, Number(puntos.puntosPorCada) || 100);
+    return Math.max(0, Math.floor((Number(total) || 0) / cada));
+  }
+
+  function formatearPuntos(value) {
+    return numberWhole.format(Math.max(0, Number(value) || 0));
+  }
+
+  function formatearFechaCorta(value) {
+    if (!value) {
+      return "—";
+    }
+    var date = new Date(value);
+    if (isNaN(date.getTime())) {
+      return "—";
+    }
+    return new Intl.DateTimeFormat(cfg.locale, {
+      day: "2-digit",
+      month: "short",
+      year: "numeric"
+    }).format(date);
+  }
+
+  /* ----------------------------------------------------------------------
      Versión publicada
      ---------------------------------------------------------------------- */
   document.querySelectorAll("[data-site-version]").forEach(function (element) {
@@ -198,14 +253,42 @@
     return new Date(year, month - 1, day, 0, 0, 0, 0);
   }
 
+  // El servidor calcula el día en República Dominicana. La tienda usa la
+  // misma zona para que las ofertas mostradas y las cobradas coincidan aunque
+  // el visitante esté en otro país.
+  function santoDomingoDateParts(date) {
+    var parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Santo_Domingo",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit"
+    }).formatToParts(date || new Date());
+    var result = { year: 0, month: 0, day: 0 };
+
+    parts.forEach(function (part) {
+      if (part.type === "year" || part.type === "month" || part.type === "day") {
+        result[part.type] = Number(part.value);
+      }
+    });
+
+    return result;
+  }
+
   function dayNumber(date) {
     var start = parseLocalDate(dailyOffers.startDate);
-    var today = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0, 0, 0);
-    return Math.max(0, Math.round((today.getTime() - start.getTime()) / 86400000));
+    var today = santoDomingoDateParts(date);
+    var startUtc = Date.UTC(
+      start.getFullYear(),
+      start.getMonth(),
+      start.getDate()
+    );
+    var todayUtc = Date.UTC(today.year, today.month - 1, today.day);
+    return Math.max(0, Math.round((todayUtc - startUtc) / 86400000));
   }
 
   function dayKey(date) {
-    return date.getFullYear() + "-" + (date.getMonth() + 1) + "-" + date.getDate();
+    var today = santoDomingoDateParts(date);
+    return today.year + "-" + today.month + "-" + today.day;
   }
 
   // Elige los productos del día. La ventana avanza 6 posiciones cada día,
@@ -417,8 +500,29 @@
   var cartWaLink = document.querySelector("[data-cart-wa]");
   var cartClearBtn = document.querySelector("[data-cart-clear]");
   var cartContinue = document.querySelector("[data-cart-continue]");
+  var cartWaLabel = document.querySelector("[data-cart-wa-label]");
+  var cartCustomerEl = document.querySelector("[data-cart-customer]");
+  var cartNameInput = document.querySelector("[data-cart-name]");
+  var cartPhoneInput = document.querySelector("[data-cart-phone]");
+  var cartPhoneHint = document.querySelector("[data-cart-phone-hint]");
+  var cartPointsEl = document.querySelector("[data-cart-points]");
+  var cartPointsLine = document.querySelector("[data-cart-points-line]");
+  var cartPointsBalance = document.querySelector("[data-cart-points-balance]");
+  var cartRedeemWrap = document.querySelector("[data-cart-redeem-wrap]");
+  var cartRedeemInput = document.querySelector("[data-cart-redeem]");
+  var cartRedeemRow = document.querySelector("[data-cart-redeem-row]");
+  var cartRedeemAmount = document.querySelector("[data-cart-redeem-amount]");
+  var cartMessageEl = document.querySelector("[data-cart-message]");
   var lastCartTrigger = null;
   var cart = loadCart();
+
+  var CUSTOMER_KEY = "cuevaCustomerV1";
+  var customer = loadCustomer();
+  var puntosSaldo = null;
+  var puntosConsultados = "";
+  var puntosTimer = null;
+  var usarPuntos = false;
+  var enviandoPedido = false;
 
   function loadCart() {
     try {
@@ -443,6 +547,53 @@
       window.localStorage.setItem(CART_KEY, JSON.stringify(cart));
     } catch (error) {
       // El carrito sigue funcionando en memoria si localStorage no está disponible.
+    }
+  }
+
+  function loadCustomer() {
+    try {
+      var stored = JSON.parse(window.localStorage.getItem(CUSTOMER_KEY) || "{}");
+      if (!stored || typeof stored !== "object") {
+        return { nombre: "", telefono: "" };
+      }
+      return {
+        nombre: String(stored.nombre || "").slice(0, 80),
+        telefono: String(stored.telefono || "").slice(0, 20)
+      };
+    } catch (error) {
+      return { nombre: "", telefono: "" };
+    }
+  }
+
+  function saveCustomer() {
+    try {
+      window.localStorage.setItem(CUSTOMER_KEY, JSON.stringify(customer));
+    } catch (error) {
+      // El pedido sigue funcionando aunque localStorage no esté disponible.
+    }
+  }
+
+  function setCartMessage(text, kind) {
+    if (!cartMessageEl) {
+      return;
+    }
+    cartMessageEl.textContent = text || "";
+    cartMessageEl.hidden = !text;
+    cartMessageEl.classList.toggle("is-error", kind === "error");
+    cartMessageEl.classList.toggle("is-success", kind === "success");
+  }
+
+  function setCartBusy(busy) {
+    enviandoPedido = Boolean(busy);
+    if (!cartWaLink) {
+      return;
+    }
+    cartWaLink.setAttribute("aria-busy", busy ? "true" : "false");
+    cartWaLink.classList.toggle("is-loading", Boolean(busy));
+    if (cartWaLabel) {
+      cartWaLabel.textContent = busy
+        ? "Guardando pedido…"
+        : "Pedir todo por WhatsApp";
     }
   }
 
@@ -622,27 +773,109 @@
     return lines.join("\n");
   }
 
+  function buildOrderMessage(order) {
+    var pedido = order.pedido || {};
+    var resumen = order.puntos || {};
+    var lines = [
+      "¡Hola " + cfg.storeName + "! 👋",
+      "",
+      "Quiero hacer este pedido:"
+    ];
+
+    (pedido.items || []).forEach(function (item) {
+      var line =
+        "• " + item.quantity + " × " + item.name + " — " +
+        formatMoney(item.unitPrice) + " c/u";
+
+      if (Number(item.discount) > 0) {
+        line += " (" + item.discount + "% OFF)";
+      }
+
+      line += " = " + formatMoney(item.lineTotal);
+      lines.push(line);
+    });
+
+    lines.push("", "Total: " + formatMoney(pedido.total));
+
+    if (Number(pedido.ahorro) > 0.005) {
+      lines.push("Ahorro con ofertas: " + formatMoney(pedido.ahorro));
+    }
+
+    if (Number(pedido.puntosCanjeados) > 0) {
+      lines.push(
+        "⭐ Usé " + pedido.puntosCanjeados + " Puntos Cueva: −" +
+        formatMoney(pedido.descuento)
+      );
+    }
+
+    var ganados = Number(pedido.puntosGanados) || 0;
+    lines.push(
+      "⭐ Este pedido me suma " + ganados + (ganados === 1 ? " punto." : " puntos.")
+    );
+
+    if (resumen && resumen.telefono) {
+      var balance =
+        "Mi saldo: " + formatearPuntos(resumen.disponible) +
+        " puntos disponibles";
+      if (Number(resumen.pendientes) > 0) {
+        balance += " y " + formatearPuntos(resumen.pendientes) + " pendientes";
+      }
+      lines.push(balance + ".");
+    }
+
+    lines.push(
+      "",
+      "Pago: contra entrega o transferencia (BHD, Banreservas o Popular).",
+      "Pedido web: " + String(pedido.id || "").slice(0, 8) + ".",
+      "¿Me confirman disponibilidad y entrega?"
+    );
+
+    return lines.join("\n");
+  }
+
   function renderCart() {
     if (!cartPanel || !cartItemsEl) {
       return;
     }
 
     var entries = cartEntries();
-    var total = 0;
+    var subtotal = 0;
     var units = 0;
     var savings = 0;
 
     cartItemsEl.textContent = "";
 
     entries.forEach(function (entry) {
-      total += entry.lineTotal;
+      subtotal += entry.lineTotal;
       units += entry.quantity;
       savings += (entry.base - entry.price) * entry.quantity;
       cartItemsEl.appendChild(cartItemElement(entry));
     });
 
-    total = Math.round(total * 100) / 100;
+    subtotal = Math.round(subtotal * 100) / 100;
     savings = Math.round(savings * 100) / 100;
+
+    var telefono = normalizarTelefono(customer.telefono);
+    var disponible =
+      puntosSaldo && puntosConsultados === telefono
+        ? Math.max(0, Number(puntosSaldo.disponible) || 0)
+        : 0;
+    var puedeCanjear =
+      Boolean(telefono) &&
+      Boolean(puntosSaldo) &&
+      disponible >= Number(puntos.puntosCanje) &&
+      subtotal > 0;
+
+    if (!puedeCanjear) {
+      usarPuntos = false;
+    }
+
+    var descuento = puedeCanjear && usarPuntos
+      ? Math.min(Number(puntos.descuentoCanje) || 0, subtotal)
+      : 0;
+    descuento = Math.round(descuento * 100) / 100;
+    var total = Math.round(Math.max(0, subtotal - descuento) * 100) / 100;
+    var ganados = puntosGanadosPor(total);
 
     var isEmpty = entries.length === 0;
     cartEmptyEl.hidden = !isEmpty;
@@ -664,6 +897,81 @@
           ? "Abrir carrito, " + units + (units === 1 ? " producto" : " productos")
           : "Abrir carrito de compras"
       );
+    }
+
+    if (cartCustomerEl) {
+      cartCustomerEl.hidden = isEmpty;
+    }
+
+    if (cartPointsEl) {
+      cartPointsEl.hidden = isEmpty;
+    }
+
+    if (!isEmpty) {
+      if (cartPointsLine) {
+        cartPointsLine.textContent =
+          "⭐ Este pedido te suma " +
+          formatearPuntos(ganados) +
+          (ganados === 1 ? " punto" : " puntos");
+      }
+
+      if (cartPointsBalance) {
+        if (!telefono) {
+          cartPointsBalance.textContent =
+            "Escribe tu WhatsApp para consultar tu saldo.";
+        } else if (puntosConsultados !== telefono) {
+          cartPointsBalance.textContent = "Consultando tus puntos…";
+        } else if (!puntosSaldo) {
+          cartPointsBalance.textContent =
+            "No pudimos consultar tus puntos ahora mismo.";
+        } else {
+          var pendientes = Math.max(0, Number(puntosSaldo.pendientes) || 0);
+          var texto =
+            "Tienes " +
+            formatearPuntos(disponible) +
+            " puntos disponibles" +
+            (pendientes > 0
+              ? " y " + formatearPuntos(pendientes) + " pendientes"
+              : "") +
+            ".";
+          if (disponible < Number(puntos.puntosCanje)) {
+            texto +=
+              " Te faltan " +
+              formatearPuntos(Number(puntos.puntosCanje) - disponible) +
+              " para tus RD$" +
+              formatearPuntos(puntos.descuentoCanje) +
+              ".";
+          }
+          cartPointsBalance.textContent = texto;
+        }
+      }
+    }
+
+    if (cartRedeemWrap) {
+      cartRedeemWrap.hidden = !puedeCanjear;
+    }
+
+    if (cartRedeemInput) {
+      cartRedeemInput.checked = Boolean(puedeCanjear && usarPuntos);
+    }
+
+    if (cartRedeemRow) {
+      cartRedeemRow.hidden = descuento <= 0.005;
+    }
+
+    if (cartRedeemAmount) {
+      cartRedeemAmount.textContent = "−" + formatMoney(descuento);
+    }
+
+    if (cartPhoneHint) {
+      var escribioTelefono = String(customer.telefono || "").trim().length > 0;
+      cartPhoneHint.classList.toggle(
+        "is-error",
+        escribioTelefono && !telefono
+      );
+      cartPhoneHint.textContent = telefono
+        ? "Guardamos tus puntos con este número."
+        : "Escribe un WhatsApp de 10 dígitos (809, 829 o 849).";
     }
 
     if (cartTotalEl) {
@@ -692,12 +1000,81 @@
         cartWaLink.setAttribute("aria-disabled", "true");
         cartWaLink.classList.add("is-disabled");
       } else {
-        cartWaLink.href = whatsappLink(buildCartMessage(entries, total, savings));
+        cartWaLink.href = whatsappLink(
+          buildCartMessage(entries, total, savings)
+        );
         cartWaLink.target = "_blank";
         cartWaLink.rel = "noopener noreferrer";
         cartWaLink.removeAttribute("aria-disabled");
         cartWaLink.classList.remove("is-disabled");
       }
+    }
+  }
+
+  function consultarSaldoCliente(telefono) {
+    if (!telefono) {
+      puntosSaldo = null;
+      puntosConsultados = "";
+      renderCart();
+      return;
+    }
+
+    fetch("/api/puntos/saldo?telefono=" + encodeURIComponent(telefono), {
+      headers: { Accept: "application/json" },
+      credentials: "same-origin"
+    })
+      .then(function (response) {
+        return response.json().then(function (payload) {
+          return { ok: response.ok && payload && payload.ok, payload: payload };
+        });
+      })
+      .then(function (result) {
+        if (normalizarTelefono(customer.telefono) !== telefono) {
+          return;
+        }
+        puntosSaldo = result.ok ? result.payload.data : null;
+        puntosConsultados = telefono;
+        renderCart();
+      })
+      .catch(function () {
+        if (normalizarTelefono(customer.telefono) !== telefono) {
+          return;
+        }
+        puntosSaldo = null;
+        puntosConsultados = telefono;
+        renderCart();
+      });
+  }
+
+  function schedulePuntosLookup() {
+    var telefono = normalizarTelefono(customer.telefono);
+    window.clearTimeout(puntosTimer);
+
+    if (!telefono) {
+      puntosSaldo = null;
+      puntosConsultados = "";
+      usarPuntos = false;
+      renderCart();
+      return;
+    }
+
+    if (telefono === puntosConsultados) {
+      renderCart();
+      return;
+    }
+
+    renderCart();
+    puntosTimer = window.setTimeout(function () {
+      consultarSaldoCliente(telefono);
+    }, 400);
+  }
+
+  function sincronizarCamposCliente() {
+    if (cartNameInput && cartNameInput.value !== customer.nombre) {
+      cartNameInput.value = customer.nombre;
+    }
+    if (cartPhoneInput && cartPhoneInput.value !== customer.telefono) {
+      cartPhoneInput.value = customer.telefono;
     }
   }
 
@@ -788,7 +1165,43 @@
   if (cartClearBtn) {
     cartClearBtn.addEventListener("click", function () {
       cart = {};
+      usarPuntos = false;
       saveCart();
+      setCartMessage("", "");
+      renderCart();
+    });
+  }
+
+  if (cartNameInput) {
+    cartNameInput.value = customer.nombre;
+    cartNameInput.addEventListener("input", function () {
+      customer.nombre = this.value.slice(0, 80);
+      saveCustomer();
+    });
+  }
+
+  if (cartPhoneInput) {
+    cartPhoneInput.value = customer.telefono;
+    cartPhoneInput.addEventListener("input", function () {
+      customer.telefono = this.value.slice(0, 20);
+      saveCustomer();
+      schedulePuntosLookup();
+    });
+    cartPhoneInput.addEventListener("blur", function () {
+      var telefono = normalizarTelefono(customer.telefono);
+      if (telefono) {
+        customer.telefono = telefono;
+        this.value = telefono;
+        saveCustomer();
+        schedulePuntosLookup();
+      }
+    });
+  }
+
+  if (cartRedeemInput) {
+    cartRedeemInput.addEventListener("change", function () {
+      usarPuntos = Boolean(this.checked);
+      setCartMessage("", "");
       renderCart();
     });
   }
@@ -797,7 +1210,125 @@
     cartWaLink.addEventListener("click", function (event) {
       if (!cartEntries().length) {
         event.preventDefault();
+        return;
       }
+
+      event.preventDefault();
+
+      if (enviandoPedido) {
+        return;
+      }
+
+      var entries = cartEntries();
+      var nombre = String(customer.nombre || "").trim();
+      var telefono = normalizarTelefono(customer.telefono);
+
+      if (nombre.length < 2 || !telefono) {
+        if (nombre.length < 2 && cartNameInput) {
+          cartNameInput.focus();
+        } else if (cartPhoneInput) {
+          cartPhoneInput.focus();
+        }
+        if (cartPhoneHint && !telefono) {
+          cartPhoneHint.classList.add("is-error");
+          cartPhoneHint.textContent =
+            "Escribe un WhatsApp de 10 dígitos (809, 829 o 849).";
+        }
+        setCartMessage(
+          "Escribe tu nombre y un WhatsApp válido para guardar los puntos.",
+          "error"
+        );
+        return;
+      }
+
+      customer.nombre = nombre;
+      customer.telefono = telefono;
+      saveCustomer();
+      sincronizarCamposCliente();
+
+      var waWindow = window.open("", "_blank");
+      setCartBusy(true);
+      setCartMessage("Guardando tu pedido…", "");
+
+      fetch("/api/puntos/pedido", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CB-Request": "1",
+          Accept: "application/json"
+        },
+        body: JSON.stringify({
+          nombre: nombre,
+          telefono: telefono,
+          usarPuntos: Boolean(
+            usarPuntos &&
+              puntosSaldo &&
+              Number(puntosSaldo.disponible) >= Number(puntos.puntosCanje)
+          ),
+          items: entries.map(function (entry) {
+            return { id: entry.id, quantity: entry.quantity };
+          })
+        })
+      })
+        .then(function (response) {
+          return response.json().then(function (payload) {
+            return { ok: response.ok && payload && payload.ok, payload: payload };
+          });
+        })
+        .then(function (result) {
+          if (!result.ok) {
+            var message =
+              result.payload &&
+              result.payload.error &&
+              result.payload.error.message
+                ? result.payload.error.message
+                : "No pudimos guardar tu pedido. Inténtalo de nuevo.";
+            throw new Error(message);
+          }
+
+          var data = result.payload.data;
+          var url = whatsappLink(buildOrderMessage(data));
+
+          if (data.puntos) {
+            puntosSaldo = data.puntos;
+            puntosConsultados = telefono;
+          }
+
+          cart = {};
+          usarPuntos = false;
+          saveCart();
+          setCartBusy(false);
+          renderCart();
+          setCartMessage(
+            "Pedido guardado. Te llevamos a WhatsApp para confirmarlo.",
+            "success"
+          );
+
+          document.dispatchEvent(
+            new CustomEvent("cueva:puntos", {
+              detail: { telefono: telefono, puntos: data.puntos || null }
+            })
+          );
+
+          if (waWindow && !waWindow.closed) {
+            waWindow.location.href = url;
+          } else {
+            window.location.href = url;
+          }
+        })
+        .catch(function (error) {
+          if (waWindow && !waWindow.closed) {
+            waWindow.close();
+          }
+          setCartBusy(false);
+          setCartMessage(
+            error && error.message
+              ? error.message
+              : "No pudimos guardar tu pedido. Revisa tu conexión e inténtalo de nuevo.",
+            "error"
+          );
+        });
     });
   }
 
@@ -919,6 +1450,9 @@
   });
 
   renderCart();
+  if (normalizarTelefono(customer.telefono)) {
+    schedulePuntosLookup();
+  }
 
 
   /* ----------------------------------------------------------------------
@@ -1684,6 +2218,183 @@
       revealObserver.observe(element);
     });
   }
+
+  /* ----------------------------------------------------------------------
+     Sección pública «Mis puntos»
+     ---------------------------------------------------------------------- */
+  var pointsForm = document.querySelector("[data-points-form]");
+  var pointsPhoneInput = document.querySelector("[data-points-phone]");
+  var pointsResult = document.querySelector("[data-points-result]");
+  var pointsSubmit = document.querySelector("[data-points-submit]");
+  var pointsQuery = "";
+
+  function renderPointsError(message) {
+    if (!pointsResult) {
+      return;
+    }
+    pointsResult.innerHTML = "";
+    var paragraph = document.createElement("p");
+    paragraph.className = "points-result__error";
+    paragraph.textContent = message;
+    pointsResult.appendChild(paragraph);
+  }
+
+  function renderPointsCard(data) {
+    if (!pointsResult) {
+      return;
+    }
+
+    var disponible = Math.max(0, Number(data.disponible) || 0);
+    var pendientes = Math.max(0, Number(data.pendientes) || 0);
+    var pedidos = Math.max(0, Number(data.pedidos) || 0);
+    var canje = disponible >= Number(puntos.puntosCanje);
+    var falta = Math.max(0, Number(puntos.puntosCanje) - disponible);
+    var note;
+
+    if (canje) {
+      note =
+        "Ya puedes cambiar " +
+        formatearPuntos(puntos.puntosCanje) +
+        " puntos por RD$" +
+        formatearPuntos(puntos.descuentoCanje) +
+        " en tu próximo pedido.";
+    } else if (disponible === 0 && pendientes === 0) {
+      note = "Aún no tienes puntos. Pide por la página y empieza a acumular.";
+    } else {
+      note =
+        "Te faltan " +
+        formatearPuntos(falta) +
+        " puntos para tus RD$" +
+        formatearPuntos(puntos.descuentoCanje) +
+        ".";
+    }
+
+    if (pendientes > 0) {
+      note +=
+        " Tienes " +
+        formatearPuntos(pendientes) +
+        " puntos pendientes de acreditar.";
+    }
+
+    var vencimiento = data.proximoVencimiento
+      ? formatearFechaCorta(data.proximoVencimiento)
+      : "—";
+
+    pointsResult.innerHTML =
+      '<div class="points-card">' +
+        '<div class="points-card__top">' +
+          '<div>' +
+            '<p class="points-card__label">Saldo disponible</p>' +
+            '<p class="points-card__value">' +
+              formatearPuntos(disponible) +
+              "<small>puntos</small>" +
+            "</p>" +
+          "</div>" +
+          (canje
+            ? '<span class="points-card__ok">Listo para canjear</span>'
+            : "") +
+        "</div>" +
+        '<p class="points-card__note">' + note + "</p>" +
+        '<div class="points-card__grid">' +
+          '<div class="points-card__stat"><span>Pendientes</span><strong>' +
+            formatearPuntos(pendientes) +
+          "</strong></div>" +
+          '<div class="points-card__stat"><span>Pedidos web</span><strong>' +
+            formatearPuntos(pedidos) +
+          "</strong></div>" +
+          '<div class="points-card__stat"><span>Vencen</span><strong>' +
+            vencimiento +
+          "</strong></div>" +
+        "</div>" +
+      "</div>";
+  }
+
+  function cargarPuntosPublicos(telefono) {
+    if (!telefono) {
+      renderPointsError(
+        "Escribe tu teléfono de WhatsApp de 10 dígitos (809, 829 o 849)."
+      );
+      if (pointsPhoneInput) {
+        pointsPhoneInput.focus();
+      }
+      return;
+    }
+
+    pointsQuery = telefono;
+    if (pointsSubmit) {
+      pointsSubmit.disabled = true;
+      pointsSubmit.textContent = "Consultando…";
+    }
+
+    fetch("/api/puntos/saldo?telefono=" + encodeURIComponent(telefono), {
+      headers: { Accept: "application/json" },
+      credentials: "same-origin"
+    })
+      .then(function (response) {
+        return response.json().then(function (payload) {
+          return { ok: response.ok && payload && payload.ok, payload: payload };
+        });
+      })
+      .then(function (result) {
+        if (!result.ok) {
+          var message =
+            result.payload &&
+            result.payload.error &&
+            result.payload.error.message
+              ? result.payload.error.message
+              : "No pudimos consultar tus puntos. Inténtalo de nuevo.";
+          throw new Error(message);
+        }
+        renderPointsCard(result.payload.data);
+      })
+      .catch(function (error) {
+        renderPointsError(
+          error && error.message
+            ? error.message
+            : "No pudimos consultar tus puntos. Revisa tu conexión."
+        );
+      })
+      .then(function () {
+        if (pointsSubmit) {
+          pointsSubmit.disabled = false;
+          pointsSubmit.textContent = "Consultar mis puntos";
+        }
+      });
+  }
+
+  if (pointsForm && pointsPhoneInput) {
+    if (normalizarTelefono(customer.telefono)) {
+      pointsPhoneInput.value = normalizarTelefono(customer.telefono);
+    }
+
+    pointsForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      var telefono = normalizarTelefono(pointsPhoneInput.value);
+      if (telefono) {
+        pointsPhoneInput.value = telefono;
+      }
+      cargarPuntosPublicos(telefono);
+    });
+
+    pointsPhoneInput.addEventListener("keydown", function (event) {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        pointsForm.dispatchEvent(new Event("submit", { cancelable: true }));
+      }
+    });
+  }
+
+  document.addEventListener("cueva:puntos", function (event) {
+    if (
+      pointsForm &&
+      pointsPhoneInput &&
+      event.detail &&
+      event.detail.puntos &&
+      event.detail.telefono === normalizarTelefono(pointsPhoneInput.value)
+    ) {
+      renderPointsCard(event.detail.puntos);
+    }
+  });
 
   /* ----------------------------------------------------------------------
      Año del pie de página

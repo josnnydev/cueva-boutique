@@ -7,6 +7,8 @@ const items = [
   { to: "/estadisticas", label: "Estadísticas" },
   { to: "/productos", label: "Productos" },
   { to: "/categorias", label: "Categorías" },
+  { to: "/pedidos", label: "Pedidos" },
+  { to: "/puntos", label: "Puntos" },
   { to: "/ajustes", label: "Ajustes" },
   { to: "/actividad", label: "Actividad" }
 ];

@@ -4571,3 +4571,442 @@ body.install-hint-open {
     font-size: 0.6rem;
   }
 }
+
+/* ==========================================================================
+   Puntos Cueva
+   ========================================================================== */
+.hero__points {
+  display: grid;
+  gap: 0.45rem;
+  margin-top: 1.5rem;
+  padding: 0.95rem 1.1rem;
+  border: 1px solid rgba(198, 154, 75, 0.38);
+  border-radius: 14px;
+  background:
+    linear-gradient(135deg, rgba(198, 154, 75, 0.16), rgba(198, 154, 75, 0.04));
+  color: var(--ink-soft);
+  font-size: 0.82rem;
+  line-height: 1.55;
+}
+
+.hero__points p {
+  margin: 0;
+}
+
+.hero__points a {
+  width: fit-content;
+  color: var(--clay-dark);
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-decoration: none;
+}
+
+.hero__points a span {
+  display: inline-block;
+  margin-left: 0.2rem;
+  transition: transform 0.2s ease;
+}
+
+.hero__points a:hover span,
+.hero__points a:focus-visible span {
+  transform: translateX(3px);
+}
+
+.points {
+  background:
+    radial-gradient(circle at 82% 0%, rgba(198, 154, 75, 0.16), transparent 42%),
+    linear-gradient(180deg, var(--cream-dark), var(--cream));
+}
+
+.points__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.92fr);
+  gap: clamp(2rem, 5vw, 4.5rem);
+  align-items: start;
+}
+
+.points__intro h2 {
+  margin: 0.6rem 0 1rem;
+  font-family: var(--serif);
+  font-size: clamp(2.2rem, 4.4vw, 3.6rem);
+  font-weight: 500;
+  line-height: 1.02;
+  letter-spacing: -0.02em;
+}
+
+.points__intro h2 em {
+  color: var(--clay);
+  font-style: italic;
+  font-weight: 400;
+}
+
+.points__copy {
+  max-width: 48ch;
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+  line-height: 1.7;
+}
+
+.points__rules {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 1.4rem;
+}
+
+.points__rules li {
+  display: flex;
+  gap: 0.55rem;
+  align-items: baseline;
+  color: var(--ink-soft);
+  font-size: 0.84rem;
+  line-height: 1.55;
+}
+
+.points__rules li span {
+  color: var(--clay);
+}
+
+.points__panel {
+  padding: clamp(1.4rem, 3vw, 2.1rem);
+  border: 1px solid rgba(212, 175, 55, 0.22);
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(circle at 100% 0%, rgba(212, 175, 55, 0.14), transparent 46%),
+    #0b0b12;
+  color: #f6f1e7;
+  box-shadow: 0 28px 70px -34px rgba(0, 0, 0, 0.65);
+}
+
+.points-form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.points-form__field {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.points-form__field span {
+  color: #b8b1a4;
+  font-size: 0.66rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.points-form__field input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0.65rem 0.9rem;
+  border: 1px solid rgba(212, 175, 55, 0.24);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #f6f1e7;
+  font-size: 0.95rem;
+  letter-spacing: 0.02em;
+}
+
+.points-form__field input::placeholder {
+  color: #7e776c;
+}
+
+.points-form__field input:focus {
+  border-color: var(--gold);
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.14);
+}
+
+.points-form__submit {
+  width: 100%;
+  min-height: 48px;
+  border: 1px solid var(--gold);
+  border-radius: 10px;
+  background: linear-gradient(135deg, var(--gold-light), var(--gold));
+  color: #08080c;
+  font-weight: 600;
+  cursor: pointer;
+  transition: filter 0.2s ease, transform 0.2s ease;
+}
+
+.points-form__submit:hover,
+.points-form__submit:focus-visible {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.points-form__submit:disabled {
+  cursor: wait;
+  opacity: 0.65;
+  transform: none;
+}
+
+.points-form__hint {
+  color: #8e877b;
+  font-size: 0.68rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.points-result {
+  margin-top: 1.1rem;
+  padding-top: 1.1rem;
+  border-top: 1px solid rgba(212, 175, 55, 0.16);
+}
+
+.points-result__hint,
+.points-result__error {
+  margin: 0;
+  color: #9d978c;
+  font-size: 0.78rem;
+  line-height: 1.6;
+}
+
+.points-result__error {
+  color: #f0a6a6;
+}
+
+.points-card {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.points-card__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem 1rem;
+}
+
+.points-card__label {
+  color: #b8b1a4;
+  font-size: 0.66rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.points-card__value {
+  color: var(--gold-light);
+  font-family: var(--serif);
+  font-size: clamp(2rem, 5vw, 2.8rem);
+  font-weight: 500;
+  line-height: 1;
+}
+
+.points-card__value small {
+  margin-left: 0.25rem;
+  color: #b8b1a4;
+  font-family: var(--sans);
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.points-card__note {
+  color: #cfc8bb;
+  font-size: 0.86rem;
+  line-height: 1.55;
+}
+
+.points-card__note strong {
+  color: #fff;
+  font-weight: 500;
+}
+
+.points-card__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.points-card__stat {
+  padding: 0.65rem 0.7rem;
+  border: 1px solid rgba(212, 175, 55, 0.16);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.points-card__stat span {
+  display: block;
+  color: #8e877b;
+  font-size: 0.58rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.points-card__stat strong {
+  display: block;
+  margin-top: 0.15rem;
+  color: #f6f1e7;
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+
+.points-card__ok {
+  display: inline-flex;
+  width: fit-content;
+  padding: 0.4rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(116, 211, 154, 0.14);
+  color: #9fe4bc;
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* Carrito: datos del cliente y puntos */
+.cart-customer {
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+}
+
+.cart-customer__title {
+  margin-bottom: 0.65rem;
+  color: var(--text);
+  font-family: var(--serif);
+  font-size: 1.15rem;
+  line-height: 1.15;
+}
+
+.cart-customer__grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.55rem;
+}
+
+.cart-field {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.cart-field span {
+  color: var(--text-muted);
+  font-size: 0.6rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.cart-field input {
+  width: 100%;
+  min-height: 40px;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font-size: 0.82rem;
+}
+
+.cart-field input::placeholder {
+  color: var(--text-muted);
+}
+
+.cart-field input:focus {
+  border-color: var(--gold);
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(212, 175, 55, 0.12);
+}
+
+.cart-customer__hint {
+  margin-top: 0.45rem;
+  color: var(--text-muted);
+  font-size: 0.64rem;
+  line-height: 1.45;
+}
+
+.cart-customer__hint.is-error {
+  color: #f0a6a6;
+}
+
+.cart-points {
+  margin-top: 0.9rem;
+  padding: 0.8rem 0.85rem;
+  border: 1px solid rgba(212, 175, 55, 0.24);
+  border-radius: 10px;
+  background: rgba(212, 175, 55, 0.07);
+}
+
+.cart-points__line {
+  color: var(--gold-light);
+  font-size: 0.76rem;
+  line-height: 1.45;
+}
+
+.cart-points__balance {
+  margin-top: 0.3rem;
+  color: var(--text-soft);
+  font-size: 0.68rem;
+  line-height: 1.45;
+}
+
+.cart-points__redeem {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  margin-top: 0.6rem;
+  color: var(--text);
+  font-size: 0.74rem;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.cart-points__redeem input {
+  width: 16px;
+  height: 16px;
+  margin-top: 0.1rem;
+  accent-color: var(--gold);
+  flex: 0 0 auto;
+}
+
+.cart-points__hint {
+  margin-top: 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.62rem;
+  line-height: 1.4;
+}
+
+.cart-message {
+  margin-top: 0.6rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid rgba(212, 175, 55, 0.2);
+  border-radius: 8px;
+  background: rgba(212, 175, 55, 0.07);
+  color: var(--gold-light);
+  font-size: 0.7rem;
+  line-height: 1.45;
+}
+
+.cart-message.is-error {
+  border-color: rgba(226, 109, 109, 0.3);
+  background: rgba(226, 109, 109, 0.08);
+  color: #f0a6a6;
+}
+
+.cart-message.is-success {
+  border-color: rgba(116, 211, 154, 0.3);
+  background: rgba(116, 211, 154, 0.08);
+  color: #9fe4bc;
+}
+
+@media (max-width: 860px) {
+  .points__grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .points__panel {
+    border-radius: 20px;
+  }
+
+  .points-card__grid {
+    grid-template-columns: 1fr;
+  }
+
+  .cart-customer__grid {
+    grid-template-columns: 1fr;
+  }
+}

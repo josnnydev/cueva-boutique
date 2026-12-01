@@ -1695,3 +1695,55 @@ img {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ==========================================================================
+   Pedidos y Puntos Cueva
+   ========================================================================== */
+.order-items {
+  max-width: 26ch;
+  margin-top: 0.15rem;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.68rem;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.points-admin-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.points-admin-grid .card--flush {
+  padding: 0;
+}
+
+.points-adjust {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.points-adjust__note {
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid rgba(212, 175, 55, 0.22);
+  border-radius: 10px;
+  background: rgba(212, 175, 55, 0.07);
+  color: var(--gold-light);
+  font-size: 0.76rem;
+  line-height: 1.45;
+}
+
+.points-admin-grid .data-table {
+  min-width: 560px;
+}
+
+@media (max-width: 1100px) {
+  .points-admin-grid {
+    grid-template-columns: 1fr;
+  }
+}

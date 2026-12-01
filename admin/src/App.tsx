@@ -14,6 +14,8 @@ const ProductEdit = lazy(() => import("./pages/ProductEdit"));
 const Categories = lazy(() => import("./pages/Categories"));
 const Settings = lazy(() => import("./pages/Settings"));
 const Activity = lazy(() => import("./pages/Activity"));
+const Pedidos = lazy(() => import("./pages/Pedidos"));
+const Puntos = lazy(() => import("./pages/Puntos"));
 
 function LoadingScreen() {
   return (
@@ -47,6 +49,8 @@ function Shell() {
           <Route path="productos/nuevo" element={<ProductEdit />} />
           <Route path="productos/:id" element={<ProductEdit />} />
           <Route path="categorias" element={<Categories />} />
+          <Route path="pedidos" element={<Pedidos />} />
+          <Route path="puntos" element={<Puntos />} />
           <Route path="ajustes" element={<Settings />} />
           <Route path="actividad" element={<Activity />} />
           <Route path="*" element={<Navigate to="/" replace />} />

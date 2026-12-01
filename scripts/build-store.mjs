@@ -156,6 +156,19 @@ async function updateRuntimeConfig({ store, site, offers }) {
     text = text.replace(/dailyOffers:\s*\{[\s\S]*?\n  \}/, `dailyOffers: {\n${block}\n  }`);
   }
 
+  // Puntos Cueva: config/puntos.json es la fuente única de verdad.
+  try {
+    const puntos = JSON.parse(
+      await fs.readFile(path.join(root, "config", "puntos.json"), "utf8")
+    );
+    const block = Object.keys(puntos)
+      .map((key) => `    ${key}: ${JSON.stringify(puntos[key])}`)
+      .join(",\n");
+    text = text.replace(/puntos:\s*\{[\s\S]*?\n  \}/, `puntos: {\n${block}\n  }`);
+  } catch (error) {
+    log(`No se pudo leer config/puntos.json: ${error.message}`);
+  }
+
   await fs.writeFile(file, text, "utf8");
   log("Configuración de la tienda sincronizada con Supabase.");
 }

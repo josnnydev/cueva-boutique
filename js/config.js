@@ -11,7 +11,7 @@ window.CUEVA_CONFIG = {
 
   // Versión visible en el pie de la tienda. Súbela en cada actualización publicada.
   // Correcciones: 1.1.1 · Funciones nuevas: 1.2.0
-  version: "1.8.1",
+  version: "1.9.0",
   updatedAt: "2026-12-01",
 
   // WhatsApp principal para pedidos de productos.
@@ -44,6 +44,18 @@ window.CUEVA_CONFIG = {
     lowDiscount: 10,
     startDate: "2026-10-31", // fecha de inicio de la rotación (AAAA-MM-DD)
     seed: 484 // semilla fija: el orden es igual para todos los visitantes
+  },
+
+  // Puntos Cueva: valores del programa. La fuente única de verdad es
+  // config/puntos.json; el build copia esos valores aquí en dist/.
+  puntos: {
+    puntosPorCada: 100,
+    puntosCanje: 50,
+    descuentoCanje: 250,
+    maxCanjePorPedido: 1,
+    vigenciaMeses: 12,
+    telefonoLongitud: 10,
+    telefonoPrefijos: ["809", "829", "849"]
   },
 
   // El catálogo viaja dentro del HTML generado en cada build.

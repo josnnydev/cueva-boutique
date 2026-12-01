@@ -52,6 +52,14 @@ import {
 import { getStats } from "../lib/stats";
 import { getVisitStats, isBotUserAgent, recordVisit } from "../lib/visits";
 import {
+  ajustarPuntos,
+  cambiarEstadoPedido,
+  consultarPuntos,
+  crearPedidoPuntos,
+  listarPedidos,
+  obtenerPuntosAdmin
+} from "../lib/puntos";
+import {
   HONEYPOT_FIELD,
   isHoneypotFilled,
   rateLimit,
@@ -67,15 +75,19 @@ import {
 } from "../lib/settings";
 import { buildCatalog, catalogEtag, publicCatalogHeaders } from "../lib/catalog";
 import {
+  ajustePuntosSchema,
   categorySchema,
   imageOrderSchema,
   imageRegisterSchema,
   imageSignSchema,
   loginSchema,
   passwordSchema,
+  pedidoEstadoSchema,
+  pedidoPuntosSchema,
   productSchema,
   releaseSchema,
   settingsSchema,
+  telefonoPuntosSchema,
   visitSchema
 } from "../lib/validation";
 
@@ -105,6 +117,9 @@ function query(event: HandlerEvent) {
 // deduplicado por sesión, así que el límite solo frena abuso automatizado.
 const VISITS_PER_MINUTE = 30;
 const LOGIN_PER_MINUTE = 5;
+const PEDIDOS_PER_MINUTE = 12;
+const PEDIDOS_POR_TELEFONO = 5;
+const SALDO_PER_MINUTE = 40;
 
 function bodyField(payload: unknown, key: string): unknown {
   if (!payload || typeof payload !== "object") return undefined;
@@ -273,6 +288,59 @@ export const handler: Handler = async (event) => {
         VISITS_PER_MINUTE
       );
       return ok(result);
+    }
+
+    // ------------------------------------------------------------------
+    // Puntos Cueva (público)
+    // ------------------------------------------------------------------
+    if (path === "/puntos/saldo" && method === "GET") {
+      const telefono = telefonoPuntosSchema.parse(params.get("telefono") || "");
+      const ipHash = hashValue(requestIp(event));
+
+      const [ipLimit, phoneLimit] = await Promise.all([
+        rateLimit("puntos-saldo-ip", ipHash, SALDO_PER_MINUTE),
+        rateLimit("puntos-saldo-tel", hashValue(`tel:${telefono}`), 15)
+      ]);
+
+      if (!ipLimit.allowed || !phoneLimit.allowed) {
+        return fail(
+          429,
+          "RATE_LIMITED",
+          "Demasiadas consultas. Espera un minuto antes de volver a probar.",
+          null,
+          { "Retry-After": String(Math.max(ipLimit.retryAfter, phoneLimit.retryAfter)) }
+        );
+      }
+
+      return ok(await consultarPuntos(telefono));
+    }
+
+    if (path === "/puntos/pedido" && method === "POST") {
+      assertMutationAllowed(event);
+      const input = pedidoPuntosSchema.parse(parseBody(event));
+      const ipHash = hashValue(requestIp(event));
+
+      const [ipLimit, phoneLimit] = await Promise.all([
+        rateLimit("puntos-pedido-ip", ipHash, PEDIDOS_PER_MINUTE),
+        rateLimit(
+          "puntos-pedido-tel",
+          hashValue(`tel:${input.telefono}`),
+          PEDIDOS_POR_TELEFONO,
+          600
+        )
+      ]);
+
+      if (!ipLimit.allowed || !phoneLimit.allowed) {
+        return fail(
+          429,
+          "RATE_LIMITED",
+          "Demasiados pedidos seguidos. Espera unos minutos antes de volver a probar.",
+          null,
+          { "Retry-After": String(Math.max(ipLimit.retryAfter, phoneLimit.retryAfter)) }
+        );
+      }
+
+      return ok(await crearPedidoPuntos(input));
     }
 
     // ------------------------------------------------------------------
@@ -595,6 +663,49 @@ export const handler: Handler = async (event) => {
       const deleted = await deleteCategory(categoryId, admin);
       await rebuildStore(admin);
       return ok(deleted);
+    }
+
+    // ------------------------------------------------------------------
+    // Pedidos y Puntos (panel)
+    // ------------------------------------------------------------------
+    if (path === "/pedidos" && method === "GET") {
+      await requireAdmin(event);
+      return ok(
+        await listarPedidos({
+          estado: params.get("estado") || undefined,
+          q: params.get("q") || undefined,
+          page: Number(params.get("page") || 1),
+          limit: Number(params.get("limit") || 30)
+        })
+      );
+    }
+
+    const pedidoEstadoPath = path.match(
+      /^\/pedidos\/([0-9a-fA-F-]{36})\/estado$/
+    );
+
+    if (pedidoEstadoPath && method === "PATCH") {
+      assertMutationAllowed(event);
+      const admin = await requireAdmin(event);
+      const input = pedidoEstadoSchema.parse(parseBody(event));
+      return ok(await cambiarEstadoPedido(pedidoEstadoPath[1], input.estado, admin));
+    }
+
+    if (path === "/puntos" && method === "GET") {
+      await requireAdmin(event);
+      return ok(
+        await obtenerPuntosAdmin({
+          telefono: params.get("telefono") || undefined,
+          q: params.get("q") || undefined
+        })
+      );
+    }
+
+    if (path === "/puntos/ajuste" && method === "POST") {
+      assertMutationAllowed(event);
+      const admin = await requireAdmin(event);
+      const input = ajustePuntosSchema.parse(parseBody(event));
+      return ok(await ajustarPuntos(input, admin));
     }
 
     // ------------------------------------------------------------------

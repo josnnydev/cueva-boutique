@@ -914,6 +914,7 @@
           <li><a href="#inicio">Inicio</a></li>
           <li><a href="#tienda">Tienda</a></li>
           <li><a href="#ofertas" class="nav-list__flash"><span aria-hidden="true">✦</span> Ofertas flash</a></li>
+          <li><a href="#puntos">Mis puntos</a></li>
           <li><a href="#nosotros">Nosotros</a></li>
           <li><a href="#faq">Preguntas</a></li>
           <li><a href="#contacto">Contacto</a></li>
@@ -964,6 +965,10 @@
             <a class="btn btn--dark" href="#tienda">Ver el catálogo</a>
             <a class="btn btn--ghost" href="#ofertas"><span class="pulse-dot" aria-hidden="true"></span> Ofertas flash <span class="btn__small">−15%</span></a>
           </div>
+          <aside class="hero__points" aria-label="Puntos Cueva">
+            <p>⭐ Puntos Cueva: pide por la página y gana 1 punto por cada RD$100 de compra. Junta 50 puntos y cámbialos por RD$250 de descuento en tu próximo pedido.</p>
+            <a href="#puntos">Ver mis puntos <span aria-hidden="true">→</span></a>
+          </aside>
           <ul class="hero__trust" aria-label="Beneficios de comprar en Cueva Boutique">
             <li>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.6"/><circle cx="17.5" cy="18" r="1.6"/></svg>
@@ -2067,6 +2072,35 @@
       </div>
     </section>
 
+    <!-- Puntos Cueva -->
+    <section class="points section" id="puntos" aria-labelledby="puntos-title">
+      <div class="container points__grid">
+        <div class="points__intro">
+          <p class="eyebrow"><span class="eyebrow__line" aria-hidden="true"></span>Puntos Cueva</p>
+          <h2 id="puntos-title">Tus compras <em>valen puntos</em></h2>
+          <p class="points__copy">Pide por la página y acumula sin tarjetas ni contraseñas. Tu teléfono de WhatsApp es tu cuenta: junta 50 puntos y cámbialos por RD$250 de descuento en tu próximo pedido.</p>
+          <ul class="points__rules">
+            <li><span aria-hidden="true">✦</span> Ganas 1 punto por cada RD$100 del total final.</li>
+            <li><span aria-hidden="true">✦</span> Los puntos se acreditan cuando entregamos tu pedido.</li>
+            <li><span aria-hidden="true">✦</span> Vencen a los 12 meses. Un canje por pedido.</li>
+          </ul>
+        </div>
+        <div class="points__panel">
+          <form class="points-form" data-points-form novalidate>
+            <label class="points-form__field">
+              <span>Tu teléfono de WhatsApp</span>
+              <input type="tel" name="telefono" inputmode="numeric" autocomplete="tel" maxlength="12" placeholder="8091234567" data-points-phone required>
+            </label>
+            <button class="btn btn--dark points-form__submit" type="submit" data-points-submit>Consultar mis puntos</button>
+            <p class="points-form__hint">Solo necesitamos el número con el que haces tus pedidos.</p>
+          </form>
+          <div class="points-result" data-points-result aria-live="polite">
+            <p class="points-result__hint">Escribe tu número para ver tu saldo disponible, tus puntos pendientes y cuánto te falta para tus RD$250.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- Preguntas frecuentes -->
     <section class="faq section" id="faq" aria-labelledby="faq-title">
       <div class="container faq__grid">
@@ -2092,6 +2126,11 @@
           <details>
             <summary>¿Cómo funcionan las ofertas flash?<span aria-hidden="true">+</span></summary>
             <p>Cada día se activan 6 productos distintos: 3 con 15% y 3 con 10%. El descuento se aplica automáticamente sobre el precio de catálogo de esos productos. El precio final se confirma por WhatsApp y la promo termina a medianoche.</p>
+          </details>
+          <details>
+            <summary>¿Cómo funcionan los Puntos Cueva?<span aria-hidden="true">+</span></summary>
+            <p>⭐ Puntos Cueva: pide por la página y gana 1 punto por cada RD$100 de compra. Junta 50 puntos y cámbialos por RD$250 de descuento en tu próximo pedido.</p>
+            <p>Los puntos se acreditan cuando tu pedido se marca como entregado, vencen a los 12 meses y puedes usar un canje por pedido. Consulta tu saldo en <a href="#puntos">Mis puntos</a> con tu teléfono de WhatsApp.</p>
           </details>
         </div>
       </div>
@@ -2166,6 +2205,7 @@
         <ul>
           <li><a href="#tienda">La tienda</a></li>
           <li><a href="#ofertas">Ofertas flash</a></li>
+          <li><a href="#puntos">Mis puntos</a></li>
           <li><a href="#nosotros">Nosotros</a></li>
           <li><a href="#faq">Preguntas frecuentes</a></li>
         </ul>
@@ -2401,18 +2441,45 @@
         <a class="btn btn--ghost" href="#tienda" data-cart-continue>Ver productos</a>
       </div>
       <ul class="cart-items" data-cart-items></ul>
+
+      <div class="cart-customer" data-cart-customer hidden>
+        <p class="cart-customer__title">¿A nombre de quién es el pedido?</p>
+        <div class="cart-customer__grid">
+          <label class="cart-field">
+            <span>Nombre</span>
+            <input type="text" name="nombre" autocomplete="name" maxlength="80" placeholder="Tu nombre" data-cart-name>
+          </label>
+          <label class="cart-field">
+            <span>WhatsApp</span>
+            <input type="tel" name="telefono" inputmode="numeric" autocomplete="tel" maxlength="12" placeholder="8091234567" data-cart-phone>
+          </label>
+        </div>
+        <p class="cart-customer__hint" data-cart-phone-hint>Guardamos tus puntos con este número.</p>
+      </div>
+
+      <div class="cart-points" data-cart-points hidden>
+        <p class="cart-points__line" data-cart-points-line>⭐ Este pedido te suma 0 puntos</p>
+        <p class="cart-points__balance" data-cart-points-balance></p>
+        <label class="cart-points__redeem" data-cart-redeem-wrap hidden>
+          <input type="checkbox" data-cart-redeem>
+          <span>Usar 50 puntos (−RD$250 en este pedido)</span>
+        </label>
+        <p class="cart-points__hint">Los puntos se acreditan cuando entregamos tu pedido.</p>
+      </div>
     </div>
 
     <div class="cart-panel__foot">
       <div class="cart-summary">
         <p class="cart-summary__row"><span>Productos</span><span data-cart-units>0</span></p>
         <p class="cart-summary__row" data-cart-savings-row hidden><span>Ahorras con ofertas</span><span data-cart-savings>$0</span></p>
+        <p class="cart-summary__row" data-cart-redeem-row hidden><span>Canje Puntos Cueva</span><span data-cart-redeem-amount>−$0</span></p>
         <p class="cart-summary__total"><span>Total</span><strong data-cart-total>$0</strong></p>
       </div>
-      <p class="cart-panel__note">Ofertas del día aplicadas. Pago contra entrega o transferencia a <strong>BHD</strong>, <strong>Banreservas</strong> y <strong>Popular</strong>.</p>
+      <p class="cart-panel__note">Ofertas del día aplicadas. Tus puntos se acreditan al entregar. Pago contra entrega o transferencia a <strong>BHD</strong>, <strong>Banreservas</strong> y <strong>Popular</strong>.</p>
+      <p class="cart-message" data-cart-message role="status" hidden></p>
       <a class="btn btn--whatsapp cart-checkout" href="#" data-cart-wa>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.5 14.4c-.3-.2-1.8-.9-2.1-1-.3-.1-.5-.2-.7.2-.2.3-.8 1-.9 1.2-.2.2-.3.2-.6.1-1.8-.9-3-1.6-4.2-3.6-.3-.6.3-.5.9-1.8.0-.2 0-.4 0-.6L9.2 6.7c-.2-.5-.4-.4-.6-.4h-.6c-.2 0-.6.1-.9.4-.3.3-1.2 1.1-1.2 2.8s1.2 3.3 1.4 3.5c.2.2 2.4 3.7 5.8 5.1 2.1.9 3 1 4 .8.6-.1 1.8-.7 2.1-1.5.3-.7.3-1.4.2-1.5-.1-.1-.3-.2-.6-.3z"/><path d="M12 2a10 10 0 0 0-8.5 15.3L2 22l4.8-1.4A10 10 0 1 0 12 2zm0 18.2c-1.6 0-3.1-.4-4.5-1.2l-.3-.2-3.1.9.9-3-.2-.3A8.2 8.2 0 1 1 12 20.2z"/></svg>
-        Pedir todo por WhatsApp
+        <span data-cart-wa-label>Pedir todo por WhatsApp</span>
       </a>
       <button class="cart-clear" type="button" data-cart-clear>Vaciar carrito</button>
     </div>

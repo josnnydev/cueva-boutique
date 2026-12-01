@@ -177,3 +177,88 @@ export type VisitStats = {
   windowTotal: number;
   generatedAt: string;
 };
+
+// ----------------------------------------------------------------------------
+// Pedidos y Puntos Cueva
+// ----------------------------------------------------------------------------
+export type PedidoEstado = "nuevo" | "entregado" | "cancelado";
+
+export type PedidoItem = {
+  id: string;
+  name: string;
+  quantity: number;
+  basePrice: number;
+  unitPrice: number;
+  discount: number;
+  lineTotal: number;
+};
+
+export type Pedido = {
+  id: string;
+  createdAt: string;
+  nombre: string;
+  telefono: string;
+  items: PedidoItem[];
+  total: number;
+  descuento: number;
+  puntosCanjeados: number;
+  puntosGanados: number;
+  estado: PedidoEstado;
+  origen: string;
+};
+
+export type PedidosResponse = {
+  items: Pedido[];
+  total: number;
+  page: number;
+  limit: number;
+};
+
+export type PuntosCliente = {
+  telefono: string;
+  nombre: string | null;
+  saldo: number;
+  disponible: number;
+  reservado: number;
+  pendientes: number;
+  pedidos: number;
+  proximoVencimiento: string | null;
+  faltaParaCanje: number;
+  puedeCanjear: boolean;
+};
+
+export type PuntosMovimiento = {
+  id: string;
+  createdAt: string;
+  tipo: "ganado" | "canjeado" | "ajuste" | "expirado";
+  puntos: number;
+  pedidoId: string | null;
+  nota: string | null;
+  expiraAt: string | null;
+  restante: number | null;
+};
+
+export type PuntosPedido = {
+  id: string;
+  createdAt: string;
+  total: number;
+  descuento: number;
+  puntosCanjeados: number;
+  puntosGanados: number;
+  estado: PedidoEstado;
+};
+
+export type PuntosClienteResumen = {
+  telefono: string;
+  nombre: string | null;
+  saldo: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type PuntosAdminResponse = {
+  cliente?: PuntosCliente;
+  movimientos?: PuntosMovimiento[];
+  pedidos?: PuntosPedido[];
+  clientes?: PuntosClienteResumen[];
+};

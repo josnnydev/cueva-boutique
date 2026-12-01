@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normalizarTelefono } from "./puntos-calc";
 
 export const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -160,4 +161,59 @@ export const settingsSchema = z.object({
     })
     .partial()
     .optional()
+});
+
+// ----------------------------------------------------------------------------
+// Puntos Cueva
+// ----------------------------------------------------------------------------
+export const telefonoPuntosSchema = z
+  .string()
+  .trim()
+  .min(7, "Escribe tu teléfono de WhatsApp.")
+  .max(20, "El teléfono es demasiado largo.")
+  .transform((value, ctx) => {
+    const telefono = normalizarTelefono(value);
+    if (!telefono) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Usa un teléfono de 10 dígitos (809, 829 o 849)."
+      });
+      return z.NEVER;
+    }
+    return telefono;
+  });
+
+export const pedidoPuntosSchema = z.object({
+  nombre: z.string().trim().min(2, "Escribe tu nombre.").max(80),
+  telefono: telefonoPuntosSchema,
+  items: z
+    .array(
+      z.object({
+        id: z.string().uuid("Producto no válido."),
+        quantity: z.coerce.number().int().min(1).max(99)
+      })
+    )
+    .min(1, "El carrito está vacío.")
+    .max(50),
+  usarPuntos: z.boolean().optional().default(false)
+});
+
+export const ajustePuntosSchema = z.object({
+  telefono: telefonoPuntosSchema,
+  nombre: z.string().trim().max(80).optional().default(""),
+  puntos: z.coerce
+    .number()
+    .int()
+    .min(-100000)
+    .max(100000)
+    .refine((value) => value !== 0, "El ajuste no puede ser 0."),
+  nota: z
+    .string()
+    .trim()
+    .min(3, "Escribe una nota para el ajuste.")
+    .max(300)
+});
+
+export const pedidoEstadoSchema = z.object({
+  estado: z.enum(["entregado", "cancelado"])
 });
