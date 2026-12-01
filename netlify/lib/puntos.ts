@@ -155,13 +155,47 @@ export async function crearPedidoPuntos(input: PedidoPuntosInput) {
   const descuentosDelDia = new Map(
     ofertas.map((pick) => [pick.id, pick.discount])
   );
-  const productos = new Map(catalog.products.map((product) => [product.id, product]));
+  // El navegador identifica la tarjeta con `product-<slug>` (ancla histórica);
+  // también aceptamos el UUID y el slug para no depender del formato del carrito.
+  const productos = new Map<
+    string,
+    (typeof catalog.products)[number]
+  >();
+  for (const product of catalog.products) {
+    productos.set(product.id, product);
+    productos.set(product.slug, product);
+    productos.set(product.anchor, product);
+  }
 
-  // Une cantidades repetidas y valida contra el catálogo actual.
-  const cantidades = new Map<string, number>();
+  const buscarProducto = (reference: string) => {
+    const value = reference.trim();
+    return (
+      productos.get(value) ||
+      productos.get(`product-${value}`) ||
+      null
+    );
+  };
+
+  // Resuelve referencias, une cantidades repetidas del mismo producto y
+  // valida contra el catálogo actual antes de confiar en cualquier precio.
+  const cantidades = new Map<
+    string,
+    { product: (typeof catalog.products)[number]; quantity: number }
+  >();
   for (const item of input.items) {
-    const current = cantidades.get(item.id) || 0;
-    cantidades.set(item.id, Math.min(99, current + item.quantity));
+    const product = buscarProducto(item.id);
+    if (!product) {
+      throw new AppError(
+        422,
+        "PRODUCTO_NO_DISPONIBLE",
+        "Uno de los productos ya no está disponible. Actualiza el carrito."
+      );
+    }
+    const current = cantidades.get(product.id)?.quantity || 0;
+    cantidades.set(product.id, {
+      product,
+      quantity: Math.min(99, current + item.quantity)
+    });
   }
 
   if (!cantidades.size) {
@@ -181,15 +215,7 @@ export async function crearPedidoPuntos(input: PedidoPuntosInput) {
   let subtotal = 0;
   let ahorro = 0;
 
-  for (const [id, quantity] of cantidades) {
-    const product = productos.get(id);
-    if (!product) {
-      throw new AppError(
-        422,
-        "PRODUCTO_NO_DISPONIBLE",
-        "Uno de los productos ya no está disponible. Actualiza el carrito."
-      );
-    }
+  for (const { product, quantity } of cantidades.values()) {
     if (product.soldOut) {
       throw new AppError(
         422,
@@ -200,7 +226,7 @@ export async function crearPedidoPuntos(input: PedidoPuntosInput) {
 
     const descuento = Math.max(
       toNumber(product.baseDiscount),
-      descuentosDelDia.get(id) || 0
+      descuentosDelDia.get(product.id) || 0
     );
     const basePrice = toNumber(product.price);
     const unitPrice = precioConDescuento(basePrice, descuento);
@@ -210,7 +236,7 @@ export async function crearPedidoPuntos(input: PedidoPuntosInput) {
     ahorro = roundMoney(ahorro + (basePrice - unitPrice) * quantity);
 
     items.push({
-      id,
+      id: product.id,
       name: product.name,
       quantity,
       basePrice,

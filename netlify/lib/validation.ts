@@ -189,7 +189,9 @@ export const pedidoPuntosSchema = z.object({
   items: z
     .array(
       z.object({
-        id: z.string().uuid("Producto no válido."),
+        // El carrito histórico usa el ancla `product-<slug>`; la API también
+        // admite el UUID del catálogo y lo resuelve contra los precios actuales.
+        id: z.string().trim().min(1).max(120),
         quantity: z.coerce.number().int().min(1).max(99)
       })
     )
