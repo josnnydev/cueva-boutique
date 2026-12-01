@@ -773,6 +773,63 @@
     return lines.join("\n");
   }
 
+  // Si la API no puede guardar el pedido (por ejemplo, antes de aplicar la
+  // migración de puntos o ante una caída), la tienda no debe bloquear la
+  // venta: se envía el mismo pedido por WhatsApp con los datos del carrito.
+  function buildFallbackOrderMessage(entries, total, savings, descuento, ganados, telefono, nombre) {
+    var lines = [
+      "¡Hola " + cfg.storeName + "! 👋",
+      "",
+      "Quiero hacer este pedido:"
+    ];
+
+    entries.forEach(function (entry) {
+      var line =
+        "• " + entry.quantity + " × " + entry.name + " — " +
+        formatMoney(entry.price) + " c/u";
+
+      if (entry.discount > 0) {
+        line += " (" + entry.discount + "% OFF)";
+      }
+
+      line += " = " + formatMoney(entry.lineTotal);
+      lines.push(line);
+    });
+
+    lines.push("", "Total: " + formatMoney(total));
+
+    if (savings > 0.005) {
+      lines.push("Ahorro con ofertas: " + formatMoney(savings));
+    }
+
+    if (descuento > 0.005) {
+      lines.push(
+        "⭐ Usé " + puntos.puntosCanje + " Puntos Cueva: −" +
+        formatMoney(descuento)
+      );
+    }
+
+    lines.push(
+      "⭐ Este pedido me suma " + ganados +
+      (ganados === 1 ? " punto." : " puntos.")
+    );
+
+    if (nombre) {
+      lines.push("", "Nombre: " + nombre);
+    }
+    if (telefono) {
+      lines.push("WhatsApp: " + telefono);
+    }
+
+    lines.push(
+      "",
+      "Pago: contra entrega o transferencia (BHD, Banreservas o Popular).",
+      "¿Me confirman disponibilidad y entrega?"
+    );
+
+    return lines.join("\n");
+  }
+
   function buildOrderMessage(order) {
     var pedido = order.pedido || {};
     var resumen = order.puntos || {};
@@ -1273,7 +1330,11 @@
       })
         .then(function (response) {
           return response.json().then(function (payload) {
-            return { ok: response.ok && payload && payload.ok, payload: payload };
+            return {
+              ok: response.ok && payload && payload.ok,
+              status: response.status,
+              payload: payload
+            };
           });
         })
         .then(function (result) {
@@ -1284,7 +1345,12 @@
               result.payload.error.message
                 ? result.payload.error.message
                 : "No pudimos guardar tu pedido. Inténtalo de nuevo.";
-            throw new Error(message);
+            var apiError = new Error(message);
+            // 409/422 son errores de datos (saldo insuficiente, producto
+            // agotado...). El resto no debe impedir completar la venta.
+            apiError.allowWhatsAppFallback =
+              result.status !== 409 && result.status !== 422;
+            throw apiError;
           }
 
           var data = result.payload.data;
@@ -1318,6 +1384,63 @@
           }
         })
         .catch(function (error) {
+          if (error && error.allowWhatsAppFallback) {
+            var fallbackEntries = cartEntries();
+            var fallbackSubtotal = 0;
+            var fallbackSavings = 0;
+
+            fallbackEntries.forEach(function (entry) {
+              fallbackSubtotal += entry.lineTotal;
+              fallbackSavings += (entry.base - entry.price) * entry.quantity;
+            });
+
+            fallbackSubtotal = Math.round(fallbackSubtotal * 100) / 100;
+            fallbackSavings = Math.round(fallbackSavings * 100) / 100;
+
+            var disponible =
+              puntosSaldo && puntosConsultados === telefono
+                ? Math.max(0, Number(puntosSaldo.disponible) || 0)
+                : 0;
+            var fallbackDescuento =
+              usarPuntos && disponible >= Number(puntos.puntosCanje)
+                ? Math.min(Number(puntos.descuentoCanje) || 0, fallbackSubtotal)
+                : 0;
+            fallbackDescuento = Math.round(fallbackDescuento * 100) / 100;
+
+            var fallbackTotal = Math.round(
+              Math.max(0, fallbackSubtotal - fallbackDescuento) * 100
+            ) / 100;
+            var fallbackGanados = puntosGanadosPor(fallbackTotal);
+            var fallbackUrl = whatsappLink(
+              buildFallbackOrderMessage(
+                fallbackEntries,
+                fallbackTotal,
+                fallbackSavings,
+                fallbackDescuento,
+                fallbackGanados,
+                telefono,
+                nombre
+              )
+            );
+
+            cart = {};
+            usarPuntos = false;
+            saveCart();
+            setCartBusy(false);
+            renderCart();
+            setCartMessage(
+              "No pudimos guardar los puntos, pero tu pedido sigue por WhatsApp.",
+              "success"
+            );
+
+            if (waWindow && !waWindow.closed) {
+              waWindow.location.href = fallbackUrl;
+            } else {
+              window.location.href = fallbackUrl;
+            }
+            return;
+          }
+
           if (waWindow && !waWindow.closed) {
             waWindow.close();
           }
