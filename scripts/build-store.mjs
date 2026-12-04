@@ -297,7 +297,9 @@ async function generateCatalog() {
 
     const gallery = (
       await mapLimit(galleryRows, 4, async (image) => {
-        const key = image.is_primary ? row.slug : `${row.slug}-${String(image.id).slice(0, 8)}`;
+        // El id de la foto forma parte del nombre: si cambia la principal,
+        // la URL cambia y los navegadores no siguen mostrando la foto anterior.
+        const key = `${row.slug}-${String(image.id).slice(0, 8)}`;
         const [full, thumb] = await Promise.all([
           mirrorImage(
             url,
