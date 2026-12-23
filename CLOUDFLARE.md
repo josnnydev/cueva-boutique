@@ -523,6 +523,24 @@ Todo lo de abajo se puede hacer gratis en unos 10 minutos:
   ganados) verificado y datos de prueba eliminados de Supabase. CORS responde
   para `pages.dev`, rechaza `evil.example` y `CSRF_CHECK`/`UNAUTHORIZED`
   funcionan.
+- **Producción con stock y variantes (23/12/2026, commit `9bc32c8`):**
+  despliegue automático de Cloudflare Pages activo. `bun run verify --
+  https://cueva-boutique.pages.dev` en verde (38 productos, 6 categorías,
+  `stockQuantity`/`colors`/`microphoneOption` válidos, 76 URLs de imagen).
+  Navegador headless en producción: 38 tarjetas, 6 agotados, 6 ofertas flash
+  (3 al 15%: Cable KBEAR 4 núcleos `$586.50`, Licras cortas IDXOOE `$331.50`,
+  Comida para peces Hai Feng `$552.50`; 3 al 10%: Cable KZ Type-C `$585`,
+  Cable adaptador Lightning a 3.5mm `$315`, KZ Case `$225`), precios originales
+  tachados, etiquetas correctas, sin agotados, contador a medianoche RD con
+  delta de 1 segundo, filtros 15%/10% con 3 cada uno y cero errores de consola o
+  peticiones fallidas. `KZ ZSN Pro X` muestra stock 12, colores Oro/Azul/Negro y
+  selector de micrófono; al elegir `Azul` + `Sin micrófono` + cantidad 2, el
+  carrito muestra `Color: Azul · Sin micrófono`, `2 unidades` y total `$2,780`,
+  y el enlace de WhatsApp incluye
+  `2 × KZ ZSN Pro X (Color: Azul, Sin micrófono) — $1,390 c/u = $2,780`.
+  La API pública devuelve el producto con `stockQuantity: 12`, colores y
+  micrófono, y 6 agotados. No se creó ningún pedido en producción durante esta
+  comprobación.
 - **Keepalive:** `GET /keepalive` en producción responde `{"ok":true,...}`; el
   Worker pasó las pruebas unitarias, `wrangler deploy --dry-run` y ya está
   desplegado en <https://cueva-keepalive.pjosnny.workers.dev> con cron
