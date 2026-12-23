@@ -8,7 +8,7 @@ export async function getStats() {
       supabase
         .from("products")
         .select(
-          "id,is_active,price,category_id,base_discount,compare_at_price,offer_eligible,updated_at,images:product_images(id)"
+          "id,is_active,stock_quantity,price,category_id,base_discount,compare_at_price,offer_eligible,updated_at,images:product_images(id)"
         )
         .limit(5000),
       supabase
@@ -36,7 +36,10 @@ export async function getStats() {
   if (auditResult.error) throw auditResult.error;
 
   const products = productsResult.data || [];
-  const active = products.filter((product: any) => product.is_active);
+  const active = products.filter(
+    (product: any) =>
+      product.is_active && Math.max(0, Math.floor(Number(product.stock_quantity ?? 0))) > 0
+  );
   const catalogValue = active.reduce((sum: number, product: any) => sum + Number(product.price), 0);
   const averagePrice = active.length ? catalogValue / active.length : 0;
   const withDiscount = active.filter(

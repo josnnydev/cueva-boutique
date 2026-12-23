@@ -19,6 +19,9 @@ function toPayload(product: Product, overrides: Partial<ProductInput> = {}): Pro
     offerEligible: product.offerEligible,
     baseDiscount: product.baseDiscount,
     sortOrder: product.sortOrder,
+    stockQuantity: product.stockQuantity,
+    colors: product.colors || [],
+    microphoneOption: Boolean(product.microphoneOption),
     seoTitle: product.seoTitle || "",
     seoDescription: product.seoDescription || "",
     ...overrides
@@ -91,7 +94,12 @@ export default function Products() {
       setItems((current) =>
         current.map((item) => (item.id === updated.id ? updated : item))
       );
-      show(updated.isActive ? "Producto disponible." : "Producto marcado como agotado.", "success");
+      show(
+        !updated.isActive || updated.stockQuantity <= 0
+          ? "Producto marcado como agotado."
+          : "Producto disponible.",
+        "success"
+      );
     } catch (caught) {
       show(caught instanceof ApiError ? caught.message : "No se pudo cambiar el estado.", "error");
     } finally {
@@ -187,6 +195,7 @@ export default function Products() {
                 <th>Producto</th>
                 <th>Categoría</th>
                 <th>Precio</th>
+                <th>Stock</th>
                 <th>Oferta</th>
                 <th>Estado</th>
                 <th aria-label="Acciones" />
@@ -195,13 +204,13 @@ export default function Products() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="table-empty">
+                  <td colSpan={7} className="table-empty">
                     Cargando productos…
                   </td>
                 </tr>
               ) : items.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="table-empty">
+                  <td colSpan={7} className="table-empty">
                     No hay productos con estos filtros.
                   </td>
                 </tr>
@@ -231,6 +240,21 @@ export default function Products() {
                       )}
                     </td>
                     <td>
+                      <strong>{product.stockQuantity}</strong>
+                      {(product.colors?.length > 0 || product.microphoneOption) && (
+                        <small>
+                          {[
+                            product.colors?.length
+                              ? `${product.colors.length} color${product.colors.length === 1 ? "" : "es"}`
+                              : "",
+                            product.microphoneOption ? "micrófono" : ""
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </small>
+                      )}
+                    </td>
+                    <td>
                       {product.baseDiscount > 0 ? (
                         <span className="pill pill--gold">−{product.baseDiscount}%</span>
                       ) : product.offerEligible ? (
@@ -250,7 +274,11 @@ export default function Products() {
                       >
                         <span />
                       </button>
-                      <small>{product.isActive ? "Disponible" : "Agotado"}</small>
+                      <small>
+                        {product.isActive && product.stockQuantity > 0
+                          ? "Disponible"
+                          : "Agotado"}
+                      </small>
                     </td>
                     <td>
                       <div className="row-actions">

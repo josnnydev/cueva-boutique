@@ -36,6 +36,15 @@ export function renderProductCard(product, index = 0) {
   const alt = product.imageAlt || product.name;
   const width = product.imageWidth || 480;
   const height = product.imageHeight || 480;
+  const stockQuantity =
+    product.stockQuantity === undefined || product.stockQuantity === null
+      ? 99
+      : Math.max(0, Math.floor(Number(product.stockQuantity) || 0));
+  const soldOut = Boolean(product.soldOut) || stockQuantity <= 0;
+  const colors = (Array.isArray(product.colors) ? product.colors : [])
+    .map((color) => String(color || "").trim())
+    .filter(Boolean);
+  const microphoneOption = Boolean(product.microphoneOption);
 
   const gallery =
     Array.isArray(product.images) && product.images.length
@@ -66,7 +75,7 @@ export function renderProductCard(product, index = 0) {
               <button type="button" class="product-card__gallery-open" data-gallery-open aria-label="Ver foto de ${escapeHtml(product.name)} ampliada"></button>`;
 
   const attributes = [
-    `class="product-card${product.soldOut ? " is-sold-out" : ""}"`,
+    `class="product-card${soldOut ? " is-sold-out" : ""}"`,
     `id="${escapeHtml(anchor)}"`,
     "data-product-card",
     `data-name="${escapeHtml(product.name)}"`,
@@ -76,14 +85,17 @@ export function renderProductCard(product, index = 0) {
     `data-category="${escapeHtml(product.categorySlug)}"`,
     ...(permanentOffer ? ["data-permanent-offer"] : []),
     `data-base-discount="${Number(product.baseDiscount || 0)}"`,
-    ...(product.offerEligible === false || product.soldOut
+    `data-stock="${stockQuantity}"`,
+    `data-colors="${escapeHtml(JSON.stringify(colors))}"`,
+    `data-microphone-option="${microphoneOption ? "true" : "false"}"`,
+    ...(product.offerEligible === false || soldOut
       ? ['data-offer-eligible="false"']
       : []),
-    ...(product.soldOut ? ["data-sold-out"] : [])
+    ...(soldOut ? ["data-sold-out"] : [])
   ].join(" ");
 
   const badges = [];
-  if (product.soldOut) {
+  if (soldOut) {
     badges.push(
       '<span class="product-card__badge product-card__badge--soldout">Agotado</span>'
     );
@@ -102,6 +114,46 @@ export function renderProductCard(product, index = 0) {
     );
   }
 
+  const colorOptions = colors
+    .map(
+      (color) =>
+        `<option value="${escapeHtml(color)}">${escapeHtml(color)}</option>`
+    )
+    .join("");
+
+  const options = soldOut
+    ? ""
+    : `<div class="product-card__options" data-product-options>
+                ${
+                  colors.length
+                    ? `<label class="product-card__option">
+                  <span>Color</span>
+                  <select data-color-select aria-label="Color de ${escapeHtml(product.name)}">${colorOptions}</select>
+                </label>`
+                    : ""
+                }
+                ${
+                  microphoneOption
+                    ? `<label class="product-card__option">
+                  <span>Micrófono</span>
+                  <select data-microphone-select aria-label="Micrófono de ${escapeHtml(product.name)}">
+                    <option value="true">Con micrófono</option>
+                    <option value="false">Sin micrófono</option>
+                  </select>
+                </label>`
+                    : ""
+                }
+                <div class="product-card__option product-card__option--qty">
+                  <span>Cantidad</span>
+                  <div class="product-card__qty">
+                    <button type="button" data-card-qty-dec aria-label="Quitar una unidad de ${escapeHtml(product.name)}">−</button>
+                    <span data-card-qty-value aria-live="polite">1</span>
+                    <button type="button" data-card-qty-inc aria-label="Agregar una unidad de ${escapeHtml(product.name)}"${stockQuantity <= 1 ? " disabled" : ""}>+</button>
+                  </div>
+                  <small class="product-card__stock" data-card-stock>Disponible: ${stockQuantity}</small>
+                </div>
+              </div>`;
+
   return `          <article ${attributes}>
             <div class="product-card__media" data-gallery${multiple ? "" : ' data-gallery-single'}>
               ${controls}
@@ -117,9 +169,10 @@ export function renderProductCard(product, index = 0) {
                 <span class="price-now" data-price-now>${formatMoney(product.price, product.currencySymbol || "$")}</span>
                 <span class="price-old" data-price-old${oldPrice ? "" : " hidden"}>${oldPrice ? formatMoney(oldPrice, product.currencySymbol || "$") : ""}</span>
               </div>
+              ${options}
               <div class="product-card__actions">
                 ${
-                  product.soldOut
+                  soldOut
                     ? `<button class="btn btn--soldout product-card__cart" type="button" disabled aria-label="${escapeHtml(product.name)} agotado">${CART_ICON}Agotado</button>`
                     : `<button class="btn btn--cart product-card__cart" type="button" data-add-to-cart aria-label="Agregar ${escapeHtml(product.name)} al carrito">${CART_ICON}Agregar</button>`
                 }

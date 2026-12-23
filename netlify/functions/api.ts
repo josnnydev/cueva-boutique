@@ -690,7 +690,12 @@ export const handler: Handler = async (event) => {
       assertMutationAllowed(event);
       const admin = await requireAdmin(event);
       const input = pedidoEstadoSchema.parse(parseBody(event));
-      return ok(await cambiarEstadoPedido(pedidoEstadoPath[1], input.estado, admin));
+      const updated = await cambiarEstadoPedido(pedidoEstadoPath[1], input.estado, admin);
+      // Al entregar se descuenta stock: regenera la tienda para reflejarlo.
+      if (input.estado === "entregado") {
+        await rebuildStore(admin);
+      }
+      return ok(updated);
     }
 
     if (path === "/puntos" && method === "GET") {

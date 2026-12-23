@@ -128,3 +128,47 @@ test("un producto agotado se muestra con cartel y sin botón de compra", () => {
   assert.ok(!html.includes("data-add-to-cart"));
   assert.ok(html.includes("data-share-product"));
 });
+
+test("un producto con stock, colores y micrófono muestra los controles de variante", () => {
+  const html = renderProductCard({
+    ...base,
+    stockQuantity: 5,
+    colors: ["Negro", "Azul"],
+    microphoneOption: true
+  });
+
+  assert.ok(html.includes('data-stock="5"'));
+  assert.ok(html.includes('data-colors="[&quot;Negro&quot;,&quot;Azul&quot;]"'));
+  assert.ok(html.includes('data-microphone-option="true"'));
+  assert.ok(html.includes("data-color-select"));
+  assert.ok(html.includes("data-microphone-select"));
+  assert.ok(html.includes("data-card-qty-dec"));
+  assert.ok(html.includes("data-card-qty-inc"));
+  assert.ok(html.includes("Disponible: 5"));
+  assert.ok(html.includes("<option value=\"Negro\">Negro</option>"));
+  assert.ok(html.includes("<option value=\"Azul\">Azul</option>"));
+  assert.ok(html.includes("Con micrófono"));
+  assert.ok(html.includes("Sin micrófono"));
+  assert.ok(html.includes("data-add-to-cart"));
+});
+
+test("un producto sin variantes conserva solo el control de cantidad", () => {
+  const html = renderProductCard({ ...base, stockQuantity: 99 });
+
+  assert.ok(html.includes('data-colors="[]"'));
+  assert.ok(html.includes('data-microphone-option="false"'));
+  assert.ok(!html.includes("data-color-select"));
+  assert.ok(!html.includes("data-microphone-select"));
+  assert.ok(html.includes("data-card-qty-value"));
+  assert.ok(html.includes("Disponible: 99"));
+});
+
+test("stock 0 se muestra agotado aunque is_active siga activo", () => {
+  const html = renderProductCard({ ...base, stockQuantity: 0, soldOut: false });
+
+  assert.ok(html.includes("data-sold-out"));
+  assert.ok(html.includes('data-stock="0"'));
+  assert.ok(html.includes("Agotado"));
+  assert.ok(!html.includes("data-add-to-cart"));
+  assert.ok(!html.includes("data-product-options"));
+});

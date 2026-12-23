@@ -11,7 +11,7 @@ const IMAGE_SELECT =
 
 // Columnas que realmente usa mapProduct(). Nada de SELECT *.
 const PRODUCT_COLUMNS =
-  "id,slug,legacy_anchor,name,short_description,description,price,compare_at_price,base_discount,badge,sku,is_active,offer_eligible,sort_order,seo_title,seo_description,created_at,updated_at";
+  "id,slug,legacy_anchor,name,short_description,description,price,compare_at_price,base_discount,badge,sku,is_active,offer_eligible,sort_order,stock_quantity,available_colors,microphone_option,seo_title,seo_description,created_at,updated_at";
 
 const PRODUCT_SELECT = `${PRODUCT_COLUMNS}, category:categories(id,slug,name), images:product_images(${IMAGE_SELECT})`;
 
@@ -31,6 +31,21 @@ function mapImage(row: ProductRow) {
     isPrimary: Boolean(row.is_primary),
     sortOrder: row.sort_order
   };
+}
+
+export function sanitizeColors(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const colors: string[] = [];
+  for (const item of value) {
+    const color = String(item ?? "").trim().slice(0, 30);
+    if (!color) continue;
+    const key = color.toLocaleLowerCase("es");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    colors.push(color);
+  }
+  return colors.slice(0, 12);
 }
 
 export function mapProduct(row: ProductRow) {
@@ -61,6 +76,9 @@ export function mapProduct(row: ProductRow) {
     isActive: Boolean(row.is_active),
     offerEligible: Boolean(row.offer_eligible),
     sortOrder: Number(row.sort_order),
+    stockQuantity: Math.max(0, Math.floor(Number(row.stock_quantity ?? 0))),
+    colors: sanitizeColors(row.available_colors),
+    microphoneOption: Boolean(row.microphone_option),
     seoTitle: row.seo_title,
     seoDescription: row.seo_description,
     category: row.category
@@ -130,6 +148,9 @@ function dbPayload(input: ProductInput, slug: string, actorId: string) {
     offer_eligible: input.offerEligible,
     base_discount: input.baseDiscount,
     sort_order: input.sortOrder,
+    stock_quantity: input.stockQuantity,
+    available_colors: input.colors,
+    microphone_option: input.microphoneOption,
     seo_title: input.seoTitle || null,
     seo_description: input.seoDescription || null,
     updated_by: actorId
@@ -158,8 +179,12 @@ export async function listProducts(input: {
   }
 
   if (input.category) query = query.eq("category_id", input.category);
-  if (input.status === "active") query = query.eq("is_active", true);
-  if (input.status === "inactive") query = query.eq("is_active", false);
+  if (input.status === "active") {
+    query = query.eq("is_active", true).gt("stock_quantity", 0);
+  }
+  if (input.status === "inactive") {
+    query = query.or("is_active.eq.false,stock_quantity.lte.0");
+  }
 
   const { data, error, count } = await query
     .order("sort_order", { ascending: true })

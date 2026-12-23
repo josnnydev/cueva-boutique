@@ -15,7 +15,12 @@ import { getSupabase } from "./supabase";
 export type PedidoPuntosInput = {
   nombre: string;
   telefono: string;
-  items: Array<{ id: string; quantity: number }>;
+  items: Array<{
+    id: string;
+    quantity: number;
+    color?: string | null;
+    microphone?: boolean | null;
+  }>;
   usarPuntos: boolean;
 };
 
@@ -87,6 +92,13 @@ function mapPuntosError(error: unknown): never {
   }
   if (message.includes("AJUSTE_INVALIDO") || message.includes("PEDIDO_INVALIDO")) {
     throw new AppError(422, "DATOS_INVALIDOS", "Revisa los datos e inténtalo de nuevo.");
+  }
+  if (message.includes("STOCK_INSUFICIENTE")) {
+    throw new AppError(
+      409,
+      "STOCK_INSUFICIENTE",
+      "No hay stock suficiente para entregar este pedido. Repón el inventario o cancélalo."
+    );
   }
 
   throw error;
@@ -177,12 +189,20 @@ export async function crearPedidoPuntos(input: PedidoPuntosInput) {
     );
   };
 
-  // Resuelve referencias, une cantidades repetidas del mismo producto y
-  // valida contra el catálogo actual antes de confiar en cualquier precio.
+  // Resuelve referencias, une cantidades repetidas de la misma variante y
+  // valida color, micrófono y stock contra el catálogo actual antes de confiar
+  // en cualquier precio.
   const cantidades = new Map<
     string,
-    { product: (typeof catalog.products)[number]; quantity: number }
+    {
+      product: (typeof catalog.products)[number];
+      quantity: number;
+      color: string | null;
+      microphone: boolean | null;
+    }
   >();
+  const totalPorProducto = new Map<string, number>();
+
   for (const item of input.items) {
     const product = buscarProducto(item.id);
     if (!product) {
@@ -192,10 +212,76 @@ export async function crearPedidoPuntos(input: PedidoPuntosInput) {
         "Uno de los productos ya no está disponible. Actualiza el carrito."
       );
     }
-    const current = cantidades.get(product.id)?.quantity || 0;
-    cantidades.set(product.id, {
+
+    if (product.soldOut) {
+      throw new AppError(
+        422,
+        "PRODUCTO_AGOTADO",
+        `${product.name} está agotado. Quítalo del carrito para continuar.`
+      );
+    }
+
+    let color: string | null = null;
+    if (product.colors.length > 0) {
+      const requested = String(item.color ?? "").trim();
+      if (!requested || !product.colors.includes(requested)) {
+        throw new AppError(
+          422,
+          "VARIANTE_INVALIDA",
+          `Selecciona un color disponible para ${product.name}.`
+        );
+      }
+      color = requested;
+    } else if (String(item.color ?? "").trim()) {
+      throw new AppError(
+        422,
+        "VARIANTE_INVALIDA",
+        `${product.name} ya no tiene el color seleccionado. Actualiza el carrito.`
+      );
+    }
+
+    let microphone: boolean | null = null;
+    if (product.microphoneOption) {
+      if (typeof item.microphone !== "boolean") {
+        throw new AppError(
+          422,
+          "VARIANTE_INVALIDA",
+          `Selecciona si quieres micrófono para ${product.name}.`
+        );
+      }
+      microphone = item.microphone;
+    }
+
+    const variantKey = `${product.id}|${color ?? ""}|${
+      microphone === null ? "" : microphone ? "1" : "0"
+    }`;
+    const mergeKey = variantKey;
+    const previous = cantidades.get(mergeKey);
+    const nextQuantity = (previous?.quantity || 0) + item.quantity;
+    if (nextQuantity > 99) {
+      throw new AppError(
+        422,
+        "CANTIDAD_INVALIDA",
+        `Solo puedes pedir hasta 99 unidades de ${product.name} por variante.`
+      );
+    }
+    const totalProducto = (totalPorProducto.get(product.id) || 0) + item.quantity;
+    if (totalProducto > product.stockQuantity) {
+      throw new AppError(
+        422,
+        "STOCK_INSUFICIENTE",
+        `${product.name} solo tiene ${product.stockQuantity} ${
+          product.stockQuantity === 1 ? "unidad disponible" : "unidades disponibles"
+        }. Ajusta la cantidad en el carrito.`
+      );
+    }
+
+    totalPorProducto.set(product.id, totalProducto);
+    cantidades.set(mergeKey, {
       product,
-      quantity: Math.min(99, current + item.quantity)
+      quantity: nextQuantity,
+      color,
+      microphone
     });
   }
 
@@ -207,6 +293,8 @@ export async function crearPedidoPuntos(input: PedidoPuntosInput) {
     id: string;
     name: string;
     quantity: number;
+    color: string | null;
+    microphone: boolean | null;
     basePrice: number;
     unitPrice: number;
     discount: number;
@@ -216,15 +304,7 @@ export async function crearPedidoPuntos(input: PedidoPuntosInput) {
   let subtotal = 0;
   let ahorro = 0;
 
-  for (const { product, quantity } of cantidades.values()) {
-    if (product.soldOut) {
-      throw new AppError(
-        422,
-        "PRODUCTO_AGOTADO",
-        `${product.name} está agotado. Quítalo del carrito para continuar.`
-      );
-    }
-
+  for (const { product, quantity, color, microphone } of cantidades.values()) {
     const descuento = Math.max(
       toNumber(product.baseDiscount),
       descuentosDelDia.get(product.id) || 0
@@ -240,6 +320,8 @@ export async function crearPedidoPuntos(input: PedidoPuntosInput) {
       id: product.id,
       name: product.name,
       quantity,
+      color,
+      microphone,
       basePrice,
       unitPrice,
       discount: descuento,

@@ -43,6 +43,9 @@ export type Product = {
   isActive: boolean;
   offerEligible: boolean;
   sortOrder: number;
+  stockQuantity: number;
+  colors: string[];
+  microphoneOption: boolean;
   seoTitle: string | null;
   seoDescription: string | null;
   category: { id: string; slug: string; name: string } | null;
@@ -66,6 +69,9 @@ export type ProductInput = {
   offerEligible: boolean;
   baseDiscount: number;
   sortOrder: number;
+  stockQuantity: number;
+  colors: string[];
+  microphoneOption: boolean;
   seoTitle: string;
   seoDescription: string;
 };
@@ -187,6 +193,8 @@ export type PedidoItem = {
   id: string;
   name: string;
   quantity: number;
+  color?: string | null;
+  microphone?: boolean | null;
   basePrice: number;
   unitPrice: number;
   discount: number;

@@ -265,6 +265,71 @@ falta ejecutar SQL adicional. Si en el futuro se crea otro proyecto Supabase,
 hay que ejecutar `supabase/migrations/20261110000200_seguridad.sql` y las
 migraciones de `puntos` antes de usar la API.
 
+### Stock y variantes de producto (migración aplicada)
+
+La migración `supabase/migrations/20261223000100_variantes_stock.sql` ya está
+aplicada en el proyecto Supabase `jnqmkrnfvcdppontttba`. Es segura e idempotente:
+no borra productos, pedidos ni ajustes, y puede volver a ejecutarse sin
+duplicar columnas ni restricciones.
+
+Qué agrega y corrige:
+
+- Columnas en `public.products`: `stock_quantity` (entero, por defecto `99`),
+  `available_colors` (lista JSON, por defecto `[]`) y `microphone_option`
+  (booleano, por defecto `false`), con restricciones de stock no negativo y
+  colores en formato lista.
+- Actualiza la vista `public.catalog_public` para exponer las tres columnas
+  nuevas al final, sin romper la definición anterior.
+- Reemplaza `public.entregar_pedido_puntos` para que, en la misma transacción
+  en que se marca un pedido como **entregado**, reste el stock agrupando las
+  variantes por producto (UUID). Si no alcanza el stock, lanza
+  `STOCK_INSUFICIENTE` y revierte todo: el pedido sigue `nuevo`, no se acreditan
+  puntos y no se descuenta stock. Si el pedido ya estaba entregado, la operación
+  es idempotente y no vuelve a restar stock.
+- Los productos existentes reciben stock `99`, sin colores y sin opción de
+  micrófono, por lo que siguen vendiéndose como antes (solo con cantidad).
+
+Si necesitas ejecutarla manualmente (por ejemplo, en un proyecto Supabase nuevo
+o restaurado), el paso exacto es:
+
+1. Entra a <https://supabase.com/dashboard> → tu proyecto → **SQL Editor**.
+2. Pulsa **New query**.
+3. Copia y pega el contenido completo de
+   `supabase/migrations/20261223000100_variantes_stock.sql`.
+4. Pulsa **Run**. Debe terminar sin errores; puedes repetirlo sin riesgo.
+
+Comportamiento en la tienda y el panel:
+
+- **Admin → Productos → Editar/Crear:** campos editables de cantidad en stock,
+  colores disponibles (uno por línea o separados por coma) y casilla para
+  permitir elegir con/sin micrófono. El listado muestra stock, colores y
+  micrófono, y considera **Agotado** cuando el stock es 0 o el producto está
+  desactivado.
+- **Tienda:** selector de color, selector con/sin micrófono solo si el producto
+  lo tiene configurado y cantidad con botones `+`/`-` sin superar el stock.
+  Con stock 0 se muestra **Agotado** y se bloquea el pedido; los agotados quedan
+  fuera de las ofertas flash. Los productos sin variantes conservan solo el
+  control de cantidad.
+- **Carrito:** guarda color, micrófono y cantidad por variante, comparte el
+  stock entre variantes del mismo producto y migra automáticamente el carrito
+  anterior guardado en `localStorage`. El mensaje de WhatsApp incluye producto,
+  color, con/sin micrófono, cantidad, precio unitario (con descuento flash si
+  aplica) y total.
+- **API/pedidos:** valida color, micrófono y stock contra el catálogo actual,
+  agrupa cantidades repetidas de la misma variante, aplica el descuento flash
+  del día y calcula los Puntos Cueva sobre el total final. El stock solo baja
+  al marcar el pedido como entregado en el panel.
+- **Ejemplo real configurado:** `KZ ZSN Pro X` quedó con colores `Oro`, `Azul`
+  y `Negro`, opción de micrófono activada y stock `12` (coincide con su
+  descripción actual de “3 colores”). Puedes ajustar su stock o variantes desde
+  **Admin → Productos** en cualquier momento.
+
+> El HTML estático de la tienda se regenera cuando el panel guarda cambios o
+> cuando se marca un pedido entregado, siempre que `CLOUDFLARE_DEPLOY_HOOK` esté
+> configurado (ver paso 5). Mientras ese hook siga pendiente, la API y el panel
+> sí descuentan el stock en vivo, pero el HTML público solo reflejará el nuevo
+> stock en el siguiente despliegue.
+
 ---
 
 ## 8. Verificación antes de apagar Netlify
@@ -314,13 +379,21 @@ curl -sS "$BASE/keepalive"
 
 - [ ] La tienda muestra los productos, precios, textos, imágenes limpias y el
       pie con la versión actual.
-- [ ] Las ofertas flash rotan con la zona `America/Santo_Domingo` y los
-      descuentos son los mismos que en Netlify.
-- [ ] El carrito genera el pedido por WhatsApp con los mismos mensajes/totales.
+- [ ] Las ofertas flash rotan con la zona `America/Santo_Domingo` y muestran
+      siempre 3 productos al 15% y 3 al 10%, sin agotados, con precio original
+      tachado, precio final y etiqueta.
+- [ ] El carrito genera el pedido por WhatsApp con los mismos mensajes/totales,
+      incluyendo color, con/sin micrófono, cantidad y precio unitario final.
+- [ ] Un producto con stock, colores y micrófono muestra sus selectores y
+      botones `+`/`-`; no deja superar el stock; con stock 0 muestra **Agotado** y
+      bloquea el pedido. Un producto sin variantes conserva solo la cantidad.
 - [ ] `/admin/` inicia sesión; la cookie es `HttpOnly`, `Secure`, `SameSite=Lax`.
-      Navegan Productos, Pedidos, Puntos, Estadísticas, Ajustes y Actividad.
-- [ ] Puntos Cueva: consulta de saldo, pedido pendiente, entrega que acredita,
-      canje en un pedido, cancelación que libera reserva y no acredita. Usa un
+      Navegan Productos, Pedidos, Puntos, Estadísticas, Ajustes y Actividad. El
+      formulario de producto permite editar stock, colores y micrófono.
+- [ ] Puntos Cueva: consulta de saldo, pedido pendiente, entrega que acredita y
+      descuenta stock, canje en un pedido, cancelación que libera reserva y no
+      acredita. Si el stock no alcanza al entregar, la API responde
+      `STOCK_INSUFICIENTE` sin acreditar puntos ni cambiar el pedido. Usa un
       teléfono de prueba y limpia los datos de prueba al terminar.
 - [ ] Guardar un producto actualiza la API en vivo; **Ajustes → Publicar
       versión** dispara el deploy hook y termina con un build nuevo.
@@ -402,8 +475,29 @@ Todo lo de abajo se puede hacer gratis en unos 10 minutos:
 
 ## 11. Estado de la verificación (23 de diciembre de 2026)
 
-- **Pruebas automáticas locales:** `bun test` (33 pruebas), `bun run typecheck`,
-  `CF_PAGES=1 bun run build:cloudflare` y `bun run verify` en verde.
+- **Pruebas automáticas locales:** `bun test` (41 pruebas), `bun run typecheck`,
+  `CF_PAGES=1 bun run build:cloudflare` y `bun run verify` en verde. Incluyen
+  schemas de stock/colores/micrófono, items con variantes, render de controles,
+  agotado con stock 0 y ofertas sin agotados.
+- **Variantes y stock en local (navegador + API + Supabase):** KZ ZSN Pro X
+  muestra Oro/Azul/Negro, micrófono y stock 12; los botones `+`/`-` llegan
+  hasta 12 y se deshabilitan; el carrito y WhatsApp muestran
+  `2 × KZ ZSN Pro X (Color: Azul, Sin micrófono) — $1,390 c/u = $2,780`, total
+  y 27 puntos; el pedido se guarda sin bajar stock (sigue 12), al entregarlo en
+  el admin baja a 10 y se acreditan 27 puntos; el catálogo público refleja
+  stock 10. Validaciones API: producto agotado `PRODUCTO_AGOTADO`, color o
+  micrófono faltante/inválido `VARIANTE_INVALIDA`, cantidad sobre stock
+  `STOCK_INSUFICIENTE`, variante combinada sobre 99 `CANTIDAD_INVALIDA`. Un
+  producto normal con oferta flash guardó unitario `$586.50` (−15%) y total
+  `$586.50`. Al intentar entregar con stock insuficiente respondió 409
+  `STOCK_INSUFICIENTE`, el pedido siguió `nuevo`, el stock quedó en 1 y no hubo
+  movimientos de puntos. Datos de prueba eliminados y stock de KZ restaurado a
+  12.
+- **Panel admin local con variantes:** el listado muestra la columna Stock y
+  para KZ ZSN Pro X `12`, `3 colores · micrófono`, `Disponible`; el formulario
+  de edición carga stock 12, colores `Oro`, `Azul`, `Negro` y micrófono activo,
+  con resumen `12 unidades`, `Oro, Azul, Negro`, `Con/sin micrófono`; el
+  formulario de producto nuevo parte con stock 99, sin colores y sin micrófono.
 - **Navegador headless contra el build local con Wrangler:** 38 productos,
   6 agotados, 6 ofertas flash (3 al 15% y 3 al 10%, sin agotados), precios
   tachados y finales correctos, contador a medianoche de Santo Domingo,

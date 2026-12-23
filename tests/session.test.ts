@@ -36,7 +36,9 @@ test("las sesiones de Web Crypto son compatibles con las de Node", async () => {
   assert.equal(payload?.sv, 3);
 
   assert.equal(await verifySession(`${token}x`), null);
-  assert.equal(await verifySession(`${body}.${signature.slice(0, -1)}A`), null);
+  const tamperedSignature =
+    signature.slice(0, -1) + (signature.endsWith("A") ? "B" : "A");
+  assert.equal(await verifySession(`${body}.${tamperedSignature}`), null);
 
   // Token creado con la implementación anterior (node:crypto) sigue valiendo.
   const now = Math.floor(Date.now() / 1000);

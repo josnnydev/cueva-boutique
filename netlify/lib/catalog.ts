@@ -14,6 +14,9 @@ export type CatalogProduct = {
   badge: string | null;
   offerEligible: boolean;
   soldOut: boolean;
+  stockQuantity: number;
+  colors: string[];
+  microphoneOption: boolean;
   sortOrder: number;
   updatedAt: string;
   category: { id: string; slug: string; name: string; sortOrder: number };
@@ -106,6 +109,21 @@ function number(value: unknown, fallback = 0): number {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+function sanitizeColors(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const colors: string[] = [];
+  for (const item of value) {
+    const color = String(item ?? "").trim().slice(0, 30);
+    if (!color) continue;
+    const key = color.toLocaleLowerCase("es");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    colors.push(color);
+  }
+  return colors.slice(0, 12);
+}
+
 function settingObject(
   rows: Array<{ key: string; value: unknown }> | null | undefined,
   key: string
@@ -123,7 +141,7 @@ export async function buildCatalog(): Promise<PublicCatalog> {
     supabase
       .from("products")
       .select(
-        "id, slug, legacy_anchor, name, short_description, description, price, compare_at_price, base_discount, badge, offer_eligible, sort_order, updated_at, is_active, category:categories(id, slug, name, sort_order, is_active)"
+        "id, slug, legacy_anchor, name, short_description, description, price, compare_at_price, base_discount, badge, offer_eligible, sort_order, updated_at, is_active, stock_quantity, available_colors, microphone_option, category:categories(id, slug, name, sort_order, is_active)"
       )
       .order("sort_order", { ascending: true })
       .order("name", { ascending: true })
@@ -206,6 +224,11 @@ export async function buildCatalog(): Promise<PublicCatalog> {
       })
       .filter((image) => Boolean(image.src));
 
+    const stockQuantity = Math.max(
+      0,
+      Math.floor(number(row.stock_quantity, 0))
+    );
+
     return {
       id: row.id,
       slug: row.slug,
@@ -221,7 +244,10 @@ export async function buildCatalog(): Promise<PublicCatalog> {
       baseDiscount: number(row.base_discount),
       badge: row.badge,
       offerEligible: Boolean(row.offer_eligible),
-      soldOut: row.is_active === false,
+      soldOut: row.is_active === false || stockQuantity <= 0,
+      stockQuantity,
+      colors: sanitizeColors(row.available_colors),
+      microphoneOption: Boolean(row.microphone_option),
       sortOrder: number(row.sort_order),
       updatedAt: row.updated_at,
       category: {

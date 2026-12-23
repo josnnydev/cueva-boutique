@@ -306,8 +306,7 @@
     var eligible = productCards.filter(function (card) {
       return (
         !card.hasAttribute("data-permanent-offer") &&
-        !card.hasAttribute("data-sold-out") &&
-        !card.classList.contains("is-sold-out") &&
+        !cardSoldOut(card) &&
         card.getAttribute("data-offer-eligible") !== "false"
       );
     });
@@ -540,11 +539,40 @@
       var stored = JSON.parse(window.localStorage.getItem(CART_KEY) || "{}");
       var clean = {};
       if (stored && typeof stored === "object") {
-        Object.keys(stored).forEach(function (id) {
-          var quantity = Math.floor(Number(stored[id]));
-          if (quantity > 0 && document.getElementById(id)) {
-            clean[id] = Math.min(quantity, 99);
+        Object.keys(stored).forEach(function (key) {
+          var value = stored[key];
+          // Formato anterior: { "product-slug": cantidad }. Se migra al
+          // formato con variantes sin perder el carrito guardado.
+          if (typeof value === "number") {
+            var legacyQuantity = Math.floor(Number(value) || 0);
+            if (legacyQuantity > 0) {
+              clean[key] = {
+                id: key,
+                quantity: Math.min(legacyQuantity, 99),
+                color: null,
+                microphone: null
+              };
+            }
+            return;
           }
+          if (!value || typeof value !== "object") {
+            return;
+          }
+          var id = String(value.id || "").trim();
+          var quantity = Math.floor(Number(value.quantity) || 0);
+          if (!id || quantity <= 0) {
+            return;
+          }
+          clean[key] = {
+            id: id,
+            quantity: Math.min(quantity, 99),
+            color:
+              typeof value.color === "string" && value.color.trim()
+                ? value.color.trim().slice(0, 30)
+                : null,
+            microphone:
+              typeof value.microphone === "boolean" ? value.microphone : null
+          };
         });
       }
       return clean;
@@ -619,22 +647,235 @@
     return { base: base, discount: discount, price: price };
   }
 
+  function cardStock(card) {
+    var raw = card.getAttribute("data-stock");
+    if (raw === null || raw === "") {
+      return 99;
+    }
+    var stock = Number(raw);
+    if (!Number.isFinite(stock)) {
+      stock = 99;
+    }
+    return Math.max(0, Math.floor(stock));
+  }
+
+  function cardSoldOut(card) {
+    return (
+      !card ||
+      card.hasAttribute("data-sold-out") ||
+      card.classList.contains("is-sold-out") ||
+      cardStock(card) <= 0
+    );
+  }
+
+  function readCardColors(card) {
+    var raw = card.getAttribute("data-colors");
+    if (raw) {
+      try {
+        var parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return parsed
+            .map(function (color) {
+              return String(color || "").trim();
+            })
+            .filter(Boolean);
+        }
+      } catch (error) {
+        // Si el atributo no es JSON, se usan las opciones del selector.
+      }
+    }
+
+    var select = card.querySelector("[data-color-select]");
+    if (!select) {
+      return [];
+    }
+
+    return Array.prototype.slice
+      .call(select.options)
+      .map(function (option) {
+        return String(option.value || "").trim();
+      })
+      .filter(Boolean);
+  }
+
+  function cardHasMicrophone(card) {
+    return Boolean(card.querySelector("[data-microphone-select]"));
+  }
+
+  function selectedColor(card) {
+    var select = card.querySelector("[data-color-select]");
+    if (select) {
+      return String(select.value || "").trim() || null;
+    }
+    var colors = readCardColors(card);
+    return colors[0] || null;
+  }
+
+  function selectedMicrophone(card) {
+    var select = card.querySelector("[data-microphone-select]");
+    if (!select) {
+      return null;
+    }
+    return select.value === "true";
+  }
+
+  function normalizeVariantForCard(card, color, microphone) {
+    var colors = readCardColors(card);
+    var nextColor = null;
+    if (colors.length) {
+      var requested = typeof color === "string" ? color.trim() : "";
+      nextColor =
+        requested && colors.indexOf(requested) >= 0
+          ? requested
+          : selectedColor(card) || colors[0];
+    }
+
+    var nextMicrophone = null;
+    if (cardHasMicrophone(card)) {
+      nextMicrophone =
+        typeof microphone === "boolean" ? microphone : selectedMicrophone(card);
+    }
+
+    return { color: nextColor, microphone: nextMicrophone };
+  }
+
+  function lineKeyFor(id, color, microphone) {
+    if (!color && (microphone === null || microphone === undefined)) {
+      return id;
+    }
+    return (
+      id +
+      "|" +
+      encodeURIComponent(color || "") +
+      "|" +
+      (microphone === true ? "1" : microphone === false ? "0" : "")
+    );
+  }
+
+  function cardSelectedQuantity(card) {
+    var el = card.querySelector("[data-card-qty-value]");
+    var quantity = Math.floor(Number(el ? el.textContent : 1) || 1);
+    var max = Math.max(1, Math.min(99, cardStock(card)));
+    return Math.max(1, Math.min(max, quantity));
+  }
+
+  function setCardSelectedQuantity(card, quantity) {
+    var el = card.querySelector("[data-card-qty-value]");
+    if (!el) {
+      return;
+    }
+    var max = Math.max(1, Math.min(99, cardStock(card)));
+    var next = Math.max(1, Math.min(max, Math.floor(Number(quantity) || 1)));
+    el.textContent = String(next);
+
+    var dec = card.querySelector("[data-card-qty-dec]");
+    var inc = card.querySelector("[data-card-qty-inc]");
+    if (dec) dec.disabled = next <= 1;
+    if (inc) inc.disabled = next >= max;
+  }
+
+  function adjustCardQuantity(card, delta) {
+    if (!card || cardSoldOut(card)) {
+      return;
+    }
+    setCardSelectedQuantity(card, cardSelectedQuantity(card) + delta);
+  }
+
+  function normalizeCart() {
+    var next = {};
+
+    Object.keys(cart).forEach(function (key) {
+      var raw = cart[key];
+      var item =
+        typeof raw === "number"
+          ? { id: key, quantity: raw, color: null, microphone: null }
+          : raw;
+      if (!item || typeof item !== "object") {
+        return;
+      }
+
+      var id = String(item.id || "").trim();
+      var quantity = Math.floor(Number(item.quantity) || 0);
+      var card = document.getElementById(id);
+      if (!id || quantity <= 0 || !card || cardSoldOut(card)) {
+        return;
+      }
+
+      var variant = normalizeVariantForCard(card, item.color, item.microphone);
+      var nextKey = lineKeyFor(id, variant.color, variant.microphone);
+      if (next[nextKey]) {
+        next[nextKey].quantity = Math.min(
+          99,
+          next[nextKey].quantity + quantity
+        );
+      } else {
+        next[nextKey] = {
+          id: id,
+          quantity: Math.min(quantity, 99),
+          color: variant.color,
+          microphone: variant.microphone
+        };
+      }
+    });
+
+    var usedByProduct = {};
+    Object.keys(next).forEach(function (key) {
+      var entry = next[key];
+      var card = document.getElementById(entry.id);
+      var stock = card ? cardStock(card) : 0;
+      var used = usedByProduct[entry.id] || 0;
+      var available = Math.max(0, stock - used);
+      var quantity = Math.min(99, entry.quantity, available);
+      if (quantity <= 0) {
+        delete next[key];
+        return;
+      }
+      entry.quantity = quantity;
+      usedByProduct[entry.id] = used + quantity;
+    });
+
+    if (JSON.stringify(cart) !== JSON.stringify(next)) {
+      cart = next;
+      saveCart();
+    }
+  }
+
+  function productQuantityInCart(productId, excludeKey) {
+    var total = 0;
+    Object.keys(cart).forEach(function (key) {
+      if (key === excludeKey) {
+        return;
+      }
+      var item = cart[key];
+      if (item && item.id === productId) {
+        total += Number(item.quantity) || 0;
+      }
+    });
+    return total;
+  }
+
   function cartEntries() {
+    normalizeCart();
     return Object.keys(cart)
-      .map(function (id) {
-        var card = document.getElementById(id);
-        if (!card) {
+      .map(function (key) {
+        var item = cart[key];
+        var card = document.getElementById(item.id);
+        if (!card || cardSoldOut(card)) {
           return null;
         }
 
-        var quantity = cart[id];
+        var quantity = item.quantity;
         var pricing = cardPricing(card);
         var image = card.querySelector("img");
 
         return {
-          id: id,
+          key: key,
+          id: item.id,
           card: card,
           quantity: quantity,
+          color: item.color || null,
+          microphone:
+            typeof item.microphone === "boolean" ? item.microphone : null,
           name: card.getAttribute("data-name") || "Producto",
           image: image ? image.getAttribute("src") : "",
           base: pricing.base,
@@ -646,26 +887,73 @@
       .filter(Boolean);
   }
 
-  function setCartQuantity(id, quantity) {
-    var next = Math.max(0, Math.min(99, Math.floor(Number(quantity) || 0)));
+  function setCartQuantity(key, quantity) {
+    var item = cart[key];
+    if (!item) {
+      return;
+    }
+
+    var card = document.getElementById(item.id);
+    var max = 0;
+    if (card && !cardSoldOut(card)) {
+      max = Math.max(
+        0,
+        Math.min(99, cardStock(card) - productQuantityInCart(item.id, key))
+      );
+    }
+    var next = Math.max(0, Math.min(max, Math.floor(Number(quantity) || 0)));
     if (next === 0) {
-      delete cart[id];
+      delete cart[key];
     } else {
-      cart[id] = next;
+      item.quantity = next;
     }
     saveCart();
     renderCart();
   }
 
-  function addToCart(id, trigger) {
-    setCartQuantity(id, (cart[id] || 0) + 1);
+  function addToCart(card, trigger) {
+    if (!card || cardSoldOut(card)) {
+      return;
+    }
+
+    var variant = normalizeVariantForCard(
+      card,
+      selectedColor(card),
+      selectedMicrophone(card)
+    );
+    var key = lineKeyFor(card.id, variant.color, variant.microphone);
+    var requested = cardSelectedQuantity(card);
+    var others = productQuantityInCart(card.id, key);
+    var current = cart[key] ? Number(cart[key].quantity) || 0 : 0;
+    var max = Math.max(0, Math.min(99, cardStock(card) - others));
+    var next = Math.min(max, current + requested);
+
+    if (next <= 0) {
+      setCartMessage(
+        "No hay más unidades disponibles de este producto.",
+        "error"
+      );
+      openCart(trigger);
+      return;
+    }
+
+    if (next !== current) {
+      cart[key] = {
+        id: card.id,
+        quantity: next,
+        color: variant.color,
+        microphone: variant.microphone
+      };
+      saveCart();
+      renderCart();
+    }
     openCart(trigger);
   }
 
-  function cartItemElement(entry) {
+  function cartItemElement(entry, maxQuantity) {
     var item = document.createElement("li");
     item.className = "cart-item";
-    item.setAttribute("data-cart-item", entry.id);
+    item.setAttribute("data-cart-item", entry.key);
 
     var media = document.createElement("div");
     media.className = "cart-item__media";
@@ -683,6 +971,16 @@
     var name = document.createElement("p");
     name.className = "cart-item__name";
     name.textContent = entry.name;
+
+    var variantParts = [];
+    if (entry.color) {
+      variantParts.push("Color: " + entry.color);
+    }
+    if (entry.microphone === true) {
+      variantParts.push("Con micrófono");
+    } else if (entry.microphone === false) {
+      variantParts.push("Sin micrófono");
+    }
 
     var price = document.createElement("p");
     price.className = "cart-item__price";
@@ -717,12 +1015,21 @@
     increase.setAttribute("data-cart-inc", "");
     increase.setAttribute("aria-label", "Agregar una unidad de " + entry.name);
     increase.textContent = "+";
+    if (entry.quantity >= maxQuantity) {
+      increase.disabled = true;
+    }
 
     quantity.appendChild(decrease);
     quantity.appendChild(amount);
     quantity.appendChild(increase);
 
     info.appendChild(name);
+    if (variantParts.length) {
+      var variant = document.createElement("p");
+      variant.className = "cart-item__variant";
+      variant.textContent = variantParts.join(" · ");
+      info.appendChild(variant);
+    }
     info.appendChild(price);
     info.appendChild(quantity);
 
@@ -749,6 +1056,35 @@
     return item;
   }
 
+  function orderItemLine(item) {
+    var details = [];
+    if (item.color) {
+      details.push("Color: " + item.color);
+    }
+    if (item.microphone === true) {
+      details.push("Con micrófono");
+    } else if (item.microphone === false) {
+      details.push("Sin micrófono");
+    }
+
+    var unitPrice =
+      item.unitPrice !== undefined && item.unitPrice !== null
+        ? item.unitPrice
+        : item.price;
+    var line = "• " + item.quantity + " × " + item.name;
+    if (details.length) {
+      line += " (" + details.join(", ") + ")";
+    }
+    line += " — " + formatMoney(unitPrice) + " c/u";
+
+    if (Number(item.discount) > 0) {
+      line += " (" + item.discount + "% OFF)";
+    }
+
+    line += " = " + formatMoney(item.lineTotal);
+    return line;
+  }
+
   function buildCartMessage(entries, total, savings) {
     var lines = [
       "¡Hola " + cfg.storeName + "! 👋",
@@ -757,16 +1093,7 @@
     ];
 
     entries.forEach(function (entry) {
-      var line =
-        "• " + entry.quantity + " × " + entry.name + " — " +
-        formatMoney(entry.price) + " c/u";
-
-      if (entry.discount > 0) {
-        line += " (" + entry.discount + "% OFF)";
-      }
-
-      line += " = " + formatMoney(entry.lineTotal);
-      lines.push(line);
+      lines.push(orderItemLine(entry));
     });
 
     lines.push("", "Total: " + formatMoney(total));
@@ -795,16 +1122,7 @@
     ];
 
     entries.forEach(function (entry) {
-      var line =
-        "• " + entry.quantity + " × " + entry.name + " — " +
-        formatMoney(entry.price) + " c/u";
-
-      if (entry.discount > 0) {
-        line += " (" + entry.discount + "% OFF)";
-      }
-
-      line += " = " + formatMoney(entry.lineTotal);
-      lines.push(line);
+      lines.push(orderItemLine(entry));
     });
 
     lines.push("", "Total: " + formatMoney(total));
@@ -851,16 +1169,7 @@
     ];
 
     (pedido.items || []).forEach(function (item) {
-      var line =
-        "• " + item.quantity + " × " + item.name + " — " +
-        formatMoney(item.unitPrice) + " c/u";
-
-      if (Number(item.discount) > 0) {
-        line += " (" + item.discount + "% OFF)";
-      }
-
-      line += " = " + formatMoney(item.lineTotal);
-      lines.push(line);
+      lines.push(orderItemLine(item));
     });
 
     lines.push("", "Total: " + formatMoney(pedido.total));
@@ -917,7 +1226,11 @@
       subtotal += entry.lineTotal;
       units += entry.quantity;
       savings += (entry.base - entry.price) * entry.quantity;
-      cartItemsEl.appendChild(cartItemElement(entry));
+      var lineMax = Math.min(
+        99,
+        cardStock(entry.card) - productQuantityInCart(entry.id, entry.key)
+      );
+      cartItemsEl.appendChild(cartItemElement(entry, Math.max(entry.quantity, lineMax)));
     });
 
     subtotal = Math.round(subtotal * 100) / 100;
@@ -1335,7 +1648,13 @@
               Number(puntosSaldo.disponible) >= Number(puntos.puntosCanje)
           ),
           items: entries.map(function (entry) {
-            return { id: entry.id, quantity: entry.quantity };
+            return {
+              id: entry.id,
+              quantity: entry.quantity,
+              color: entry.color || null,
+              microphone:
+                typeof entry.microphone === "boolean" ? entry.microphone : null
+            };
           })
         })
       })
@@ -1480,9 +1799,9 @@
         return;
       }
 
-      var id = item.getAttribute("data-cart-item");
+      var key = item.getAttribute("data-cart-item");
       var entry = cartEntries().filter(function (candidate) {
-        return candidate.id === id;
+        return candidate.key === key;
       })[0];
 
       if (!entry) {
@@ -1490,11 +1809,11 @@
       }
 
       if (button.hasAttribute("data-cart-inc")) {
-        setCartQuantity(id, entry.quantity + 1);
+        setCartQuantity(key, entry.quantity + 1);
       } else if (button.hasAttribute("data-cart-dec")) {
-        setCartQuantity(id, entry.quantity - 1);
+        setCartQuantity(key, entry.quantity - 1);
       } else {
-        setCartQuantity(id, 0);
+        setCartQuantity(key, 0);
       }
     });
   }
@@ -1506,11 +1825,23 @@
       return;
     }
 
+    var qtyButton = target.closest("[data-card-qty-dec], [data-card-qty-inc]");
+    if (qtyButton) {
+      var qtyCard = qtyButton.closest("[data-product-card]");
+      if (qtyCard) {
+        adjustCardQuantity(
+          qtyCard,
+          qtyButton.hasAttribute("data-card-qty-inc") ? 1 : -1
+        );
+      }
+      return;
+    }
+
     var addButton = target.closest("[data-add-to-cart]");
     if (addButton) {
       var addCard = addButton.closest("[data-product-card]");
-      if (addCard && !addCard.hasAttribute("data-sold-out")) {
-        addToCart(addCard.id, addButton);
+      if (addCard && !cardSoldOut(addCard)) {
+        addToCart(addCard, addButton);
       }
       return;
     }
@@ -1530,21 +1861,11 @@
     }
   });
 
-  // Si un producto pasa a agotado, deja de estar en el carrito.
+  // Si el catálogo cambia (stock, variantes u ofertas), ajusta el carrito
+  // guardado a las tarjetas vigentes sin perder las líneas válidas.
   document.addEventListener("cueva:catalog", function () {
-    var changed = false;
-    Object.keys(cart).forEach(function (id) {
-      var card = document.getElementById(id);
-      if (card && card.hasAttribute("data-sold-out")) {
-        delete cart[id];
-        changed = true;
-      }
-    });
-
-    if (changed) {
-      saveCart();
-      renderCart();
-    }
+    normalizeCart();
+    renderCart();
   });
 
   if (cartPanel) {

@@ -19,6 +19,9 @@ type FormState = {
   offerEligible: boolean;
   baseDiscount: string;
   sortOrder: string;
+  stockQuantity: string;
+  colorsText: string;
+  microphoneOption: boolean;
   seoTitle: string;
   seoDescription: string;
 };
@@ -37,9 +40,26 @@ const EMPTY: FormState = {
   offerEligible: true,
   baseDiscount: "0",
   sortOrder: "0",
+  stockQuantity: "99",
+  colorsText: "",
+  microphoneOption: false,
   seoTitle: "",
   seoDescription: ""
 };
+
+function parseColors(value: string): string[] {
+  const seen = new Set<string>();
+  const colors: string[] = [];
+  for (const part of value.split(/[\n,]+/)) {
+    const color = part.trim().slice(0, 30);
+    if (!color) continue;
+    const key = color.toLocaleLowerCase("es");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    colors.push(color);
+  }
+  return colors;
+}
 
 function toForm(product: Product): FormState {
   return {
@@ -57,6 +77,9 @@ function toForm(product: Product): FormState {
     offerEligible: product.offerEligible,
     baseDiscount: String(product.baseDiscount),
     sortOrder: String(product.sortOrder),
+    stockQuantity: String(product.stockQuantity ?? 0),
+    colorsText: (product.colors || []).join("\n"),
+    microphoneOption: Boolean(product.microphoneOption),
     seoTitle: product.seoTitle || "",
     seoDescription: product.seoDescription || ""
   };
@@ -134,6 +157,13 @@ export default function ProductEdit() {
         return "El precio anterior debe ser mayor que el precio actual.";
       }
     }
+    const stock = Number(form.stockQuantity);
+    if (!Number.isInteger(stock) || stock < 0 || stock > 99999) {
+      return "La cantidad en stock debe ser un número entero entre 0 y 99999.";
+    }
+    if (parseColors(form.colorsText).length > 12) {
+      return "Puedes agregar hasta 12 colores.";
+    }
     return "";
   }
 
@@ -159,6 +189,9 @@ export default function ProductEdit() {
       offerEligible: form.offerEligible,
       baseDiscount: Number(form.baseDiscount) || 0,
       sortOrder: Number(form.sortOrder) || 0,
+      stockQuantity: Number(form.stockQuantity),
+      colors: parseColors(form.colorsText).slice(0, 12),
+      microphoneOption: form.microphoneOption,
       seoTitle: form.seoTitle.trim(),
       seoDescription: form.seoDescription.trim()
     };
@@ -370,6 +403,50 @@ export default function ProductEdit() {
           </section>
 
           <section className="card">
+            <h2>Stock y variantes</h2>
+
+            <div className="form-grid">
+              <label className="field">
+                <span>Cantidad en stock *</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="99999"
+                  step="1"
+                  value={form.stockQuantity}
+                  onChange={(event) => update("stockQuantity", event.target.value)}
+                  required
+                />
+                <small>0 = Agotado. El stock baja al marcar un pedido como entregado.</small>
+              </label>
+
+              <label className="field field--wide">
+                <span>Colores disponibles (opcional)</span>
+                <textarea
+                  value={form.colorsText}
+                  onChange={(event) => update("colorsText", event.target.value)}
+                  rows={3}
+                  maxLength={500}
+                  placeholder={"Negro\nAzul\nTransparente"}
+                />
+                <small>
+                  Uno por línea o separados por coma. Déjalo vacío para vender sin
+                  selector de color.
+                </small>
+              </label>
+            </div>
+
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={form.microphoneOption}
+                onChange={(event) => update("microphoneOption", event.target.checked)}
+              />
+              <span>Permitir elegir con micrófono o sin micrófono</span>
+            </label>
+          </section>
+
+          <section className="card">
             <h2>Organización</h2>
 
             <div className="form-grid">
@@ -476,7 +553,27 @@ export default function ProductEdit() {
             <ul className="detail-list">
               <li>
                 <span>Estado</span>
-                <strong>{form.isActive ? "Disponible" : "Agotado"}</strong>
+                <strong>
+                  {form.isActive && Number(form.stockQuantity) > 0
+                    ? "Disponible"
+                    : "Agotado"}
+                </strong>
+              </li>
+              <li>
+                <span>Stock</span>
+                <strong>{form.stockQuantity || "0"} unidades</strong>
+              </li>
+              <li>
+                <span>Colores</span>
+                <strong>
+                  {parseColors(form.colorsText).length
+                    ? parseColors(form.colorsText).join(", ")
+                    : "Sin variantes"}
+                </strong>
+              </li>
+              <li>
+                <span>Micrófono</span>
+                <strong>{form.microphoneOption ? "Con/sin micrófono" : "No configurado"}</strong>
               </li>
               <li>
                 <span>Precio</span>

@@ -71,6 +71,21 @@ function sanitizeDailyOffers(raw) {
   return offers;
 }
 
+function sanitizeColors(value) {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set();
+  const colors = [];
+  for (const item of value) {
+    const color = String(item ?? "").trim().slice(0, 30);
+    if (!color) continue;
+    const key = color.toLocaleLowerCase("es");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    colors.push(color);
+  }
+  return colors.slice(0, 12);
+}
+
 function applySiteUrl(text) {
   if (!PUBLIC_SITE_URL) return text;
   let result = text;
@@ -326,7 +341,7 @@ async function generateCatalog() {
     supabase
       .from("products")
       .select(
-        "id, slug, legacy_anchor, name, short_description, description, price, compare_at_price, base_discount, badge, offer_eligible, sort_order, updated_at, is_active, category:categories(id, slug, name, sort_order, is_active)"
+        "id, slug, legacy_anchor, name, short_description, description, price, compare_at_price, base_discount, badge, offer_eligible, sort_order, updated_at, is_active, stock_quantity, available_colors, microphone_option, category:categories(id, slug, name, sort_order, is_active)"
       )
       .order("sort_order", { ascending: true })
       .order("name", { ascending: true })
@@ -418,6 +433,10 @@ async function generateCatalog() {
     }
 
     const primary = gallery[0];
+    const stockQuantity = Math.max(
+      0,
+      Math.floor(Number(row.stock_quantity ?? 0))
+    );
 
     return {
       slug: row.slug,
@@ -434,7 +453,10 @@ async function generateCatalog() {
       categorySlug: row.category.slug,
       categoryName: row.category.name,
       offerEligible: Boolean(row.offer_eligible),
-      soldOut: row.is_active === false,
+      soldOut: row.is_active === false || stockQuantity <= 0,
+      stockQuantity,
+      colors: sanitizeColors(row.available_colors),
+      microphoneOption: Boolean(row.microphone_option),
       images: gallery,
       imageSrc: primary?.src || "assets/img/logo-cueva.webp",
       imageThumb: primary?.thumb || primary?.src || "assets/img/logo-cueva.webp",
@@ -483,7 +505,10 @@ async function generateCatalog() {
     /(<span data-site-updated>)[^<]*(<\/span>)/,
     `$1${updatedAt}$2`
   );
-  html = html.replace(/\?v=[\d.]+/g, `?v=${version}`);
+  // Sella CSS/JS con el build actual para que el navegador no reutilice una
+  // versión anterior durante los 7 días de caché estática.
+  const assetStamp = Date.now().toString(36);
+  html = html.replace(/\?v=[\d.]+/g, `?v=${version}-${assetStamp}`);
 
   await updateRuntimeConfig({ store, site, offers });
 

@@ -1,7 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, formatDate, formatMoney } from "../api";
 import { useToast } from "../toast";
-import type { Pedido, PedidoEstado, PedidosResponse } from "../types";
+import type { Pedido, PedidoEstado, PedidoItem, PedidosResponse } from "../types";
+
+function itemLabel(item: PedidoItem): string {
+  const variant: string[] = [];
+  if (item.color) variant.push(`Color: ${item.color}`);
+  if (item.microphone === true) variant.push("Con micrófono");
+  if (item.microphone === false) variant.push("Sin micrófono");
+  return `${item.quantity}× ${item.name}${
+    variant.length ? ` (${variant.join(", ")})` : ""
+  }`;
+}
 
 const ESTADOS: Array<{ value: "" | PedidoEstado; label: string }> = [
   { value: "", label: "Todos los estados" },
@@ -86,7 +96,7 @@ export default function Pedidos() {
       if (!confirmed) return;
     } else {
       const confirmed = window.confirm(
-        `¿Marcar el pedido de ${pedido.nombre} como entregado? Se acreditarán ${pedido.puntosGanados} puntos${
+        `¿Marcar el pedido de ${pedido.nombre} como entregado? Se descontará el stock de los productos y se acreditarán ${pedido.puntosGanados} puntos${
           pedido.puntosCanjeados > 0
             ? ` y se descontarán ${pedido.puntosCanjeados} puntos del canje`
             : ""
@@ -210,9 +220,7 @@ export default function Pedidos() {
                       <strong>#{pedido.id.slice(0, 8)}</strong>
                       <small>{formatDate(pedido.createdAt)}</small>
                       <small className="order-items">
-                        {pedido.items
-                          .map((item) => `${item.quantity}× ${item.name}`)
-                          .join(" · ")}
+                        {pedido.items.map(itemLabel).join(" · ")}
                       </small>
                     </td>
                     <td>

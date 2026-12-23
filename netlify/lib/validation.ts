@@ -29,6 +29,22 @@ export const passwordSchema = z.object({
   newPassword: z.string().min(8).max(200)
 });
 
+const colorListSchema = z
+  .array(z.string().trim().min(1).max(30))
+  .max(12)
+  .default([])
+  .transform((colors) => {
+    const seen = new Set<string>();
+    const clean: string[] = [];
+    for (const color of colors) {
+      const key = color.toLocaleLowerCase("es");
+      if (seen.has(key)) continue;
+      seen.add(key);
+      clean.push(color);
+    }
+    return clean;
+  });
+
 export const productBaseSchema = z.object({
   name: z.string().trim().min(2).max(120),
   slug: z.string().trim().max(80).optional().nullable(),
@@ -43,6 +59,9 @@ export const productBaseSchema = z.object({
   offerEligible: z.boolean().default(true),
   baseDiscount: z.coerce.number().int().min(0).max(90).default(0),
   sortOrder: z.coerce.number().int().min(-9999).max(9999).default(0),
+  stockQuantity: z.coerce.number().int().min(0).max(99999).default(99),
+  colors: colorListSchema,
+  microphoneOption: z.boolean().default(false),
   seoTitle: z.string().trim().max(70).optional().nullable(),
   seoDescription: z.string().trim().max(160).optional().nullable()
 });
@@ -216,7 +235,9 @@ export const pedidoPuntosSchema = z.object({
         // El carrito histórico usa el ancla `product-<slug>`; la API también
         // admite el UUID del catálogo y lo resuelve contra los precios actuales.
         id: z.string().trim().min(1).max(120),
-        quantity: z.coerce.number().int().min(1).max(99)
+        quantity: z.coerce.number().int().min(1).max(99),
+        color: z.string().trim().max(30).optional().nullable(),
+        microphone: z.boolean().optional().nullable()
       })
     )
     .min(1, "El carrito está vacío.")

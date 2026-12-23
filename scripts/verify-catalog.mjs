@@ -65,6 +65,25 @@ async function verifyRemote(base) {
     if (anchors.has(product.anchor)) fail(`${label}: anchor duplicado (${product.anchor}).`);
     anchors.add(product.anchor);
 
+    if (
+      !Number.isInteger(product.stockQuantity) ||
+      product.stockQuantity < 0
+    ) {
+      fail(`${label}: stockQuantity inválido (${product.stockQuantity}).`);
+    }
+    if (!Array.isArray(product.colors)) {
+      fail(`${label}: colors debe ser una lista.`);
+    }
+    if (typeof product.microphoneOption !== "boolean") {
+      fail(`${label}: microphoneOption debe ser booleano.`);
+    }
+    if (
+      Number(product.stockQuantity) <= 0 &&
+      product.soldOut !== true
+    ) {
+      fail(`${label}: stock 0 debe exponerse como agotado.`);
+    }
+
     if (product.image?.src) imageUrls.add(product.image.src);
     if (product.image?.thumb) imageUrls.add(product.image.thumb);
   });
@@ -127,6 +146,15 @@ async function verifyLocalBuild() {
   }
   if (!html.includes('fetchpriority="high"')) {
     fail("dist/index.html no prioriza la primera imagen visible.");
+  }
+  if (!html.includes('data-stock="')) {
+    fail("dist/index.html no publica el stock de los productos.");
+  }
+  if (!html.includes('data-colors="')) {
+    fail("dist/index.html no publica los colores disponibles.");
+  }
+  if (!html.includes('data-microphone-option="')) {
+    fail("dist/index.html no publica la opción de micrófono.");
   }
 
   const adminIndex = path.join(dist, "admin", "index.html");
