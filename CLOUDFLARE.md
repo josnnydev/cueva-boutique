@@ -408,14 +408,36 @@ Todo lo de abajo se puede hacer gratis en unos 10 minutos:
   formulario de ofertas con `6/15/3/10/2026-10-31/484`.
 - **Deploy hook:** probado con un servidor simulado; prioridad de
   `CLOUDFLARE_DEPLOY_HOOK` confirmada.
-- **Producción `pages.dev`:** ver resultados en la entrega final y repetir esta
-  lista tras cada cambio importante.
+- **Producción `https://cueva-boutique.pages.dev`:** `bun run verify` en verde
+  (38 productos, 6 categorías, 76 URLs de imagen). Navegador headless: 38
+  tarjetas, 6 agotados, 6 ofertas (3 al 15%: Cable KBEAR 4 núcleos, Licras
+  cortas IDXOOE, Comida para peces Hai Feng; 3 al 10%: KZ Case, Cable KZ
+  Type-C, Cable adaptador Lightning a 3.5mm), precios tachados/finales
+  correctos, contador a medianoche RD con delta 0, filtros 15%/10%, 3 Lattafa
+  en Perfumes, WhatsApp general/flotante/carrito, mapa de Google cargado en el
+  iframe, PWA/offline real sin conexión, canonical/OG/priceRange correctos y
+  cero errores de consola. `/admin/` login/logout y secciones OK. Pedido de
+  prueba completo (crear, cancelar sin acreditar, entregar y acreditar 2
+  puntos, ajuste +50, canje de 50 puntos por RD$250 y entrega con 15 puntos
+  ganados) verificado y datos de prueba eliminados de Supabase. CORS responde
+  para `pages.dev`, rechaza `evil.example` y `CSRF_CHECK`/`UNAUTHORIZED`
+  funcionan.
+- **Keepalive:** `GET /keepalive` en producción responde `{"ok":true,...}`; el
+  Worker pasó las pruebas unitarias y `wrangler deploy --dry-run`.
+- **Pendiente detectado en `ALLOWED_ORIGIN`:** la API de Pages todavía acepta
+  el origen `https://cueva-boutique.netlify.app` (responde 401, no 403), lo
+  que indica que `ALLOWED_ORIGIN` en Cloudflare apunta a Netlify. Cambiarlo a
+  `https://cueva-boutique.pages.dev` en **Variables and Secrets** y redesplegar.
+  La tienda ya funciona igual porque el código acepta el mismo host de la
+  petición, pero conviene dejar el valor correcto.
 
 ### Pendientes manuales del usuario
 
-1. Crear el deploy hook en Cloudflare y guardar su URL como
+1. En Cloudflare, revisar que `ALLOWED_ORIGIN` sea
+   `https://cueva-boutique.pages.dev` (sin `/` final).
+2. Crear el deploy hook en Cloudflare y guardar su URL como
    `CLOUDFLARE_DEPLOY_HOOK`; luego volver a desplegar.
-2. Desplegar `keepalive-worker/` con `npx wrangler login` y
+3. Desplegar `keepalive-worker/` con `npx wrangler login` y
    `npx wrangler deploy` (o crearlo desde el panel).
-3. Cuando todo esté validado, decidir si se apaga Netlify; no borrar todavía
+4. Cuando todo esté validado, decidir si se apaga Netlify; no borrar todavía
    `netlify.toml` ni `netlify/functions/`.
