@@ -622,8 +622,25 @@ async function stampServiceWorker() {
   log(`Service worker versionado: ${stamp}.`);
 }
 
+// La tienda usa el mismo renderizador de tarjetas en el build (HTML/SEO) y en
+// el navegador (catálogo en vivo). Se genera una versión clásica para que
+// js/live-catalog.js no duplique el HTML de las tarjetas.
+async function writeBrowserRenderer() {
+  const source = await fs.readFile(path.join(root, "scripts", "render-card.mjs"), "utf8");
+  const body = source.replace(/^export\s+/gm, "");
+  const browserSource = `/* Generado por scripts/build-store.mjs desde scripts/render-card.mjs. No editar aquí. */
+(function () {
+  "use strict";
+${body}
+  window.CuevaCardRenderer = { escapeHtml, formatMoney, renderProductCard, renderProductGrid, renderCategoryFilters, mapCatalogProduct };
+})();
+`;
+  await fs.writeFile(path.join(dist, "js", "render-card.js"), browserSource, "utf8");
+}
+
 async function main() {
   await copyBase();
+  await writeBrowserRenderer();
   await stampServiceWorker();
   try {
     await generateCatalog();

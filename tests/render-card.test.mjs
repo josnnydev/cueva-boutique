@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatMoney, renderCategoryFilters, renderProductCard } from "../scripts/render-card.mjs";
+import { formatMoney, mapCatalogProduct, renderCategoryFilters, renderProductCard } from "../scripts/render-card.mjs";
 
 const base = {
   anchor: "product-kz-zs10-pro-x",
@@ -187,4 +187,75 @@ test("renderCategoryFilters genera un botón por categoría y escapa el HTML", (
   assert.ok(html.includes('data-filter="x&quot; onclick=&quot;alert(1)"'));
   assert.ok(html.includes(">A &amp; B</button>"));
   assert.equal((html.match(/<button/g) || []).length, 3);
+});
+
+test("mapCatalogProduct traduce el catálogo en vivo de la API", () => {
+  const mapped = mapCatalogProduct(
+    {
+      id: "uuid-1",
+      slug: "lattafa-mashrabya-100-ml",
+      anchor: "product-lattafa-mashrabya-100-ml",
+      name: "Lattafa Mashrabya 100 ml",
+      shortDescription: "Perfume árabe.",
+      price: 1895,
+      compareAtPrice: null,
+      baseDiscount: 0,
+      badge: "Nuevo",
+      offerEligible: true,
+      soldOut: false,
+      stockQuantity: 1,
+      colors: ["Rojo", "Negro"],
+      microphoneOption: false,
+      category: { id: "cat-1", slug: "perfumes", name: "Perfumes" },
+      images: [
+        {
+          src: "https://example.supabase.co/a.webp",
+          thumb: "https://example.supabase.co/a-thumb.webp",
+          alt: "Lattafa Mashrabya",
+          width: 480,
+          height: 480
+        }
+      ]
+    },
+    { currencySymbol: "$", currency: "DOP" }
+  );
+
+  assert.equal(mapped.stockQuantity, 1);
+  assert.equal(mapped.soldOut, false);
+  assert.equal(mapped.categorySlug, "perfumes");
+  assert.equal(mapped.categoryName, "Perfumes");
+  assert.deepEqual(mapped.colors, ["Rojo", "Negro"]);
+  assert.equal(mapped.imageSrc, "https://example.supabase.co/a.webp");
+  assert.equal(mapped.imageThumb, "https://example.supabase.co/a-thumb.webp");
+  assert.equal(mapped.currencySymbol, "$");
+
+  const html = renderProductCard(mapped, 0);
+  assert.ok(html.includes('data-stock="1"'));
+  assert.ok(html.includes("Disponible: 1"));
+  assert.ok(!html.includes("data-sold-out"));
+  assert.equal((html.match(/<option value="Rojo">Rojo<\/option>/g) || []).length, 1);
+});
+
+test("mapCatalogProduct marca agotado si la API trae soldOut o stock 0", () => {
+  const soldOut = mapCatalogProduct({
+    slug: "x",
+    name: "Producto X",
+    price: 100,
+    stockQuantity: 5,
+    soldOut: true,
+    category: { slug: "cables", name: "Cables" }
+  });
+  assert.equal(soldOut.soldOut, true);
+  assert.ok(renderProductCard(soldOut, 0).includes(">Agotado</button>"));
+
+  const zeroStock = mapCatalogProduct({
+    slug: "y",
+    name: "Producto Y",
+    price: 100,
+    stockQuantity: 0,
+    soldOut: false,
+    category: { slug: "cables", name: "Cables" }
+  });
+  assert.equal(zeroStock.soldOut, true);
+  assert.ok(renderProductCard(zeroStock, 0).includes("data-sold-out"));
 });

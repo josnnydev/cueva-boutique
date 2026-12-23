@@ -39,6 +39,14 @@ async function verifyRemote(base) {
     return;
   }
 
+  const cacheControl = response.headers.get("cache-control") || "";
+  const maxAgeMatch = cacheControl.match(/max-age=(\d+)/);
+  if (!maxAgeMatch || Number(maxAgeMatch[1]) > 60) {
+    fail(
+      `El catálogo debe tener caché corta (máximo 60 s); Cache-Control recibido: "${cacheControl || "ninguno"}".`
+    );
+  }
+
   const payload = await response.json();
   if (!payload?.ok || !payload?.data) {
     fail("La API no devolvió el sobre { ok, data }.");
@@ -130,6 +138,12 @@ async function verifyRemote(base) {
     if (!html.includes("srcset=")) {
       fail("La tienda publicada no usa srcset en las imágenes de producto.");
     }
+    if (!html.includes("js/live-catalog.js")) {
+      fail("La tienda publicada no carga js/live-catalog.js (catálogo en vivo).");
+    }
+    if (!html.includes("js/render-card.js")) {
+      fail("La tienda publicada no carga js/render-card.js (renderizador compartido).");
+    }
   } catch (error) {
     fail(`No se pudo leer la tienda publicada: ${error.message}`);
   }
@@ -162,6 +176,25 @@ async function verifyLocalBuild() {
   }
   if (!html.includes('data-microphone-option="')) {
     fail("dist/index.html no publica la opción de micrófono.");
+  }
+  if (!html.includes("js/live-catalog.js")) {
+    fail("dist/index.html no carga js/live-catalog.js (catálogo en vivo).");
+  }
+  if (!html.includes("js/render-card.js")) {
+    fail("dist/index.html no carga js/render-card.js (renderizador compartido).");
+  }
+  const liveCatalogPath = path.join(dist, "js", "live-catalog.js");
+  if (!existsSync(liveCatalogPath)) {
+    fail("dist/js/live-catalog.js no existe.");
+  }
+  const rendererPath = path.join(dist, "js", "render-card.js");
+  if (!existsSync(rendererPath)) {
+    fail("dist/js/render-card.js no existe.");
+  } else {
+    const rendererSource = await fs.readFile(rendererPath, "utf8");
+    if (!rendererSource.includes("window.CuevaCardRenderer")) {
+      fail("dist/js/render-card.js no expone window.CuevaCardRenderer.");
+    }
   }
 
   const adminIndex = path.join(dist, "admin", "index.html");

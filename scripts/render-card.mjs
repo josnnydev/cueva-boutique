@@ -197,3 +197,62 @@ export function renderCategoryFilters(categories) {
     )
     .join("\n");
 }
+
+export function mapCatalogProduct(product, site = {}) {
+  const source = product || {};
+  const name = String(source.name || "");
+  const rawImages =
+    Array.isArray(source.images) && source.images.length
+      ? source.images
+      : source.image
+        ? [source.image]
+        : [];
+  const images = rawImages
+    .filter((image) => image && image.src)
+    .map((image) => ({
+      src: image.src,
+      thumb: image.thumb || image.src,
+      alt: image.alt || name,
+      width: image.width || 480,
+      height: image.height || 480
+    }));
+  const primary = images[0];
+  const stockQuantity = Math.max(
+    0,
+    Math.floor(Number(source.stockQuantity ?? 0))
+  );
+  const colors = Array.isArray(source.colors)
+    ? source.colors
+        .map((color) => String(color || "").trim())
+        .filter(Boolean)
+    : [];
+
+  return {
+    anchor: source.anchor || `product-${source.slug || ""}`,
+    slug: source.slug || "",
+    name,
+    shortDescription: source.shortDescription || "",
+    price: Number(source.price) || 0,
+    compareAtPrice:
+      source.compareAtPrice === null || source.compareAtPrice === undefined
+        ? null
+        : Number(source.compareAtPrice),
+    baseDiscount: Number(source.baseDiscount || 0),
+    badge: source.badge || "",
+    categorySlug: source.category?.slug || "otros",
+    categoryName: source.category?.name || "Otros",
+    offerEligible: source.offerEligible !== false,
+    soldOut: Boolean(source.soldOut) || stockQuantity <= 0,
+    stockQuantity,
+    colors,
+    microphoneOption: Boolean(source.microphoneOption),
+    images,
+    imageSrc: primary?.src || "assets/img/logo-cueva.webp",
+    imageThumb: primary?.thumb || primary?.src || "assets/img/logo-cueva.webp",
+    imageAlt: primary?.alt || name,
+    imageWidth: primary?.width || 480,
+    imageHeight: primary?.height || 480,
+    currencySymbol: site?.currencySymbol || "$",
+    currency: site?.currency || "DOP"
+  };
+}

@@ -290,11 +290,12 @@ export async function catalogEtag(catalog: PublicCatalog): Promise<string> {
 export function publicCatalogHeaders(etag: string): Record<string, string> {
   return {
     ETag: `"${etag}"`,
-    // La tienda ya no consulta este endpoint en cada visita: el catálogo viaja
-    // en el HTML generado. Si algo lo consume, el CDN lo guarda 1 hora.
-    "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400",
+    // La tienda consulta el catálogo en vivo al cargar. Caché muy corta (15 s)
+    // para que los cambios del admin se vean casi al instante sin castigar
+    // Supabase; el cliente además pide el catálogo con cache: "no-store".
+    "Cache-Control": "public, max-age=15, stale-while-revalidate=15",
     "Netlify-CDN-Cache-Control":
-      "public, s-maxage=3600, stale-while-revalidate=86400",
+      "public, s-maxage=15, stale-while-revalidate=15",
     Vary: "Accept-Encoding"
   };
 }
