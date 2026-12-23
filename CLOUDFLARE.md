@@ -170,7 +170,14 @@ Free de Cloudflare Workers:
   `0 12 * * *` (todos los días a las 12:00 UTC = 8:00 a. m. en Santo Domingo)
   y variable `KEEPALIVE_URL = "https://cueva-boutique.pages.dev/keepalive"`.
 
-### Desplegarlo (una sola vez)
+**Estado actual: ya está desplegado y activo** en
+<https://cueva-keepalive.pjosnny.workers.dev> con el cron `0 12 * * *`.
+Comprobado el 23/12/2026: el Worker respondió
+`{"ok":true,"url":"https://cueva-boutique.pages.dev/keepalive","status":200}`.
+Los pasos siguientes quedan como referencia por si hay que recrearlo o cambiar
+la URL.
+
+### Desplegarlo de nuevo o en otra cuenta (una sola vez)
 
 1. Inicia sesión en Cloudflare desde tu computadora:
 
@@ -423,7 +430,9 @@ Todo lo de abajo se puede hacer gratis en unos 10 minutos:
   para `pages.dev`, rechaza `evil.example` y `CSRF_CHECK`/`UNAUTHORIZED`
   funcionan.
 - **Keepalive:** `GET /keepalive` en producción responde `{"ok":true,...}`; el
-  Worker pasó las pruebas unitarias y `wrangler deploy --dry-run`.
+  Worker pasó las pruebas unitarias, `wrangler deploy --dry-run` y ya está
+  desplegado en <https://cueva-keepalive.pjosnny.workers.dev> con cron
+  `0 12 * * *` (respondió `{"ok":true,...,"status":200}`).
 - **Pendiente detectado en `ALLOWED_ORIGIN`:** la API de Pages todavía acepta
   el origen `https://cueva-boutique.netlify.app` (responde 401, no 403), lo
   que indica que `ALLOWED_ORIGIN` en Cloudflare apunta a Netlify. Cambiarlo a
@@ -437,7 +446,5 @@ Todo lo de abajo se puede hacer gratis en unos 10 minutos:
    `https://cueva-boutique.pages.dev` (sin `/` final).
 2. Crear el deploy hook en Cloudflare y guardar su URL como
    `CLOUDFLARE_DEPLOY_HOOK`; luego volver a desplegar.
-3. Desplegar `keepalive-worker/` con `npx wrangler login` y
-   `npx wrangler deploy` (o crearlo desde el panel).
-4. Cuando todo esté validado, decidir si se apaga Netlify; no borrar todavía
+3. Cuando todo esté validado, decidir si se apaga Netlify; no borrar todavía
    `netlify.toml` ni `netlify/functions/`.
