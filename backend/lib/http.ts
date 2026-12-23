@@ -1,4 +1,4 @@
-import type { HandlerEvent } from "@netlify/functions";
+import type { ApiEvent } from "./event";
 import { env } from "./env";
 
 export type JsonResponse = {
@@ -46,7 +46,7 @@ export function fail(
   );
 }
 
-export function getHeader(event: HandlerEvent, name: string): string {
+export function getHeader(event: ApiEvent, name: string): string {
   const lower = name.toLowerCase();
   const direct = event.headers[lower];
   if (direct) return direct;
@@ -62,7 +62,7 @@ function decodeBase64(input: string): string {
   return new TextDecoder().decode(bytes);
 }
 
-export function parseBody(event: HandlerEvent): unknown {
+export function parseBody(event: ApiEvent): unknown {
   if (!event.body) return {};
   const raw = event.isBase64Encoded
     ? decodeBase64(event.body)
@@ -71,15 +71,15 @@ export function parseBody(event: HandlerEvent): unknown {
   return JSON.parse(raw);
 }
 
-export function requestIp(event: HandlerEvent): string {
+export function requestIp(event: ApiEvent): string {
   return (
-    getHeader(event, "x-nf-client-connection-ip") ||
+    getHeader(event, "cf-connecting-ip") ||
     getHeader(event, "x-forwarded-for").split(",")[0]?.trim() ||
     "unknown"
   );
 }
 
-export function corsHeaders(event: HandlerEvent): Record<string, string> {
+export function corsHeaders(event: ApiEvent): Record<string, string> {
   const origin = getHeader(event, "origin");
   if (!origin) return {};
 
@@ -99,13 +99,13 @@ export function corsHeaders(event: HandlerEvent): Record<string, string> {
   };
 }
 
-function requestHost(event: HandlerEvent): string {
+function requestHost(event: ApiEvent): string {
   return (getHeader(event, "x-forwarded-host") || getHeader(event, "host"))
     .split(",")[0]
     .trim();
 }
 
-function isAllowedOrigin(event: HandlerEvent, origin: string): boolean {
+function isAllowedOrigin(event: ApiEvent, origin: string): boolean {
   const allowedOrigin = env.ALLOWED_ORIGIN.replace(/\/+$/, "");
   if (allowedOrigin && origin.replace(/\/+$/, "") === allowedOrigin) return true;
 
@@ -122,7 +122,7 @@ export function isMutation(method: string): boolean {
   return ["POST", "PATCH", "PUT", "DELETE"].includes(method.toUpperCase());
 }
 
-export function sameOrigin(event: HandlerEvent): boolean {
+export function sameOrigin(event: ApiEvent): boolean {
   const origin = getHeader(event, "origin");
   if (!origin) return true; // Same-origin fetch puede no enviar Origin en GET.
   if (isAllowedOrigin(event, origin)) return true;

@@ -1,6 +1,6 @@
-import type { Handler, HandlerEvent } from "@netlify/functions";
+import type { ApiEvent, ApiHandler } from "./lib/event";
 import { ZodError } from "zod";
-import { env, missingEnv } from "../lib/env";
+import { env, missingEnv } from "./lib/env";
 import {
   corsHeaders,
   fail,
@@ -11,8 +11,8 @@ import {
   parseBody,
   requestIp,
   sameOrigin
-} from "../lib/http";
-import { AppError, isAppError } from "../lib/errors";
+} from "./lib/http";
+import { AppError, isAppError } from "./lib/errors";
 import {
   audit,
   getAdmin,
@@ -20,37 +20,37 @@ import {
   recordAttempt,
   tooManyAttempts,
   type AdminUser
-} from "../lib/auth";
+} from "./lib/auth";
 import {
   clearSessionCookie,
   COOKIE_NAME,
   readCookie,
   sessionCookie,
   signSession
-} from "../lib/session";
-import { createAuthClient, getSupabase } from "../lib/supabase";
+} from "./lib/session";
+import { createAuthClient, getSupabase } from "./lib/supabase";
 import {
   createProduct,
   deleteProduct,
   getProduct,
   listProducts,
   updateProduct
-} from "../lib/products";
+} from "./lib/products";
 import {
   createCategory,
   deleteCategory,
   listCategories,
   updateCategory
-} from "../lib/categories";
+} from "./lib/categories";
 import {
   deleteImage,
   registerImage,
   reorderImages,
   signImageUpload,
   updateImage
-} from "../lib/images";
-import { getStats } from "../lib/stats";
-import { getVisitStats, isBotUserAgent, recordVisit } from "../lib/visits";
+} from "./lib/images";
+import { getStats } from "./lib/stats";
+import { getVisitStats, isBotUserAgent, recordVisit } from "./lib/visits";
 import {
   ajustarPuntos,
   cambiarEstadoPedido,
@@ -58,22 +58,22 @@ import {
   crearPedidoPuntos,
   listarPedidos,
   obtenerPuntosAdmin
-} from "../lib/puntos";
+} from "./lib/puntos";
 import {
   HONEYPOT_FIELD,
   isHoneypotFilled,
   rateLimit,
   turnstileEnabled,
   verifyTurnstile
-} from "../lib/security";
+} from "./lib/security";
 import {
   getSettings,
   listReleases,
   publishRelease,
   triggerBuild,
   updateSettings
-} from "../lib/settings";
-import { buildCatalog, catalogEtag, publicCatalogHeaders } from "../lib/catalog";
+} from "./lib/settings";
+import { buildCatalog, catalogEtag, publicCatalogHeaders } from "./lib/catalog";
 import {
   ajustePuntosSchema,
   categorySchema,
@@ -89,9 +89,9 @@ import {
   settingsSchema,
   telefonoPuntosSchema,
   visitSchema
-} from "../lib/validation";
+} from "./lib/validation";
 
-function requestPath(event: HandlerEvent): string {
+function requestPath(event: ApiEvent): string {
   let path = "";
   try {
     path = new URL(event.rawUrl).pathname;
@@ -99,13 +99,12 @@ function requestPath(event: HandlerEvent): string {
     path = event.path || "/";
   }
 
-  path = path.replace(/^\/\.netlify\/functions\/api/, "");
   path = path.replace(/^\/api/, "");
   if (!path) path = "/";
   return path.replace(/\/+$/, "") || "/";
 }
 
-function query(event: HandlerEvent) {
+function query(event: ApiEvent) {
   try {
     return new URL(event.rawUrl).searchParams;
   } catch {
@@ -126,7 +125,7 @@ function bodyField(payload: unknown, key: string): unknown {
   return (payload as Record<string, unknown>)[key];
 }
 
-function assertMutationAllowed(event: HandlerEvent): void {
+function assertMutationAllowed(event: ApiEvent): void {
   if (!isMutation(event.httpMethod)) return;
   if (!sameOrigin(event)) {
     throw new AppError(403, "ORIGIN_NOT_ALLOWED", "Origen no permitido.");
@@ -136,7 +135,7 @@ function assertMutationAllowed(event: HandlerEvent): void {
   }
 }
 
-async function requireAdmin(event: HandlerEvent): Promise<AdminUser> {
+async function requireAdmin(event: ApiEvent): Promise<AdminUser> {
   const admin = await getAdmin(event);
   if (!admin) {
     throw new AppError(401, "UNAUTHORIZED", "Tu sesión expiró. Vuelve a iniciar sesión.");
@@ -202,7 +201,7 @@ function uuidMatch(path: string, pattern: RegExp): string | null {
   return match ? match[1] : null;
 }
 
-export const handler: Handler = async (event) => {
+export const handler: ApiHandler = async (event) => {
   const method = event.httpMethod.toUpperCase();
   const path = requestPath(event);
   const params = query(event);

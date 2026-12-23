@@ -7,8 +7,8 @@ import {
   normalizarTelefono,
   precioConDescuento,
   type OfferProduct
-} from "../netlify/lib/puntos-calc";
-import { settingsSchema } from "../netlify/lib/validation";
+} from "../backend/lib/puntos-calc";
+import { settingsSchema } from "../backend/lib/validation";
 
 const producto = (
   id: string,

@@ -1,22 +1,15 @@
-import { handler } from "../netlify/functions/api";
-import { setRuntimeEnv } from "../netlify/lib/env";
+import { handler } from "../backend/api";
+import { setRuntimeEnv } from "../backend/lib/env";
+import type { ApiEvent, ApiResult } from "../backend/lib/event";
 import { applySecurityHeaders } from "./security";
 import type { PagesContext } from "./types";
 
-type NetlifyEvent = Parameters<typeof handler>[0];
-
-type NetlifyResult = {
-  statusCode?: number;
-  headers?: Record<string, string>;
-  body?: string | null;
-};
-
 /**
- * Traduce la Request de Cloudflare Pages al evento que espera la Function
- * existente. Así Netlify y Cloudflare comparten exactamente las mismas rutas,
- * validaciones, seguridad y reglas de Puntos Cueva.
+ * Traduce la Request de Cloudflare Pages al evento interno que espera la API.
+ * Así las Functions de Pages usan directamente las mismas rutas, validaciones,
+ * seguridad y reglas de Puntos Cueva.
  */
-export async function toNetlifyEvent(request: Request): Promise<NetlifyEvent> {
+export async function toApiEvent(request: Request): Promise<ApiEvent> {
   const url = new URL(request.url);
   const headers: Record<string, string> = {};
 
@@ -28,13 +21,6 @@ export async function toNetlifyEvent(request: Request): Promise<NetlifyEvent> {
   // estadísticas necesitan el host real de la petición.
   if (!headers.host) headers.host = url.host;
   if (!headers["x-forwarded-host"]) headers["x-forwarded-host"] = url.host;
-
-  // La Function histórica lee la IP del cliente desde esta cabecera.
-  const clientIp =
-    headers["cf-connecting-ip"] || headers["x-forwarded-for"] || "";
-  if (clientIp && !headers["x-nf-client-connection-ip"]) {
-    headers["x-nf-client-connection-ip"] = clientIp;
-  }
 
   const method = request.method.toUpperCase();
   let body: string | null = null;
@@ -50,10 +36,10 @@ export async function toNetlifyEvent(request: Request): Promise<NetlifyEvent> {
     headers,
     body,
     isBase64Encoded: false
-  } as NetlifyEvent;
+  };
 }
 
-function toWebResponse(result: NetlifyResult): Response {
+function toWebResponse(result: ApiResult): Response {
   const headers = new Headers();
   for (const [name, value] of Object.entries(result.headers || {})) {
     if (value !== undefined && value !== null) headers.set(name, String(value));
@@ -69,7 +55,6 @@ function toWebResponse(result: NetlifyResult): Response {
 
 export async function handleApiRequest(context: PagesContext): Promise<Response> {
   setRuntimeEnv(context.env);
-  const event = await toNetlifyEvent(context.request);
-  const run = handler as unknown as (event: NetlifyEvent) => Promise<NetlifyResult>;
-  return toWebResponse(await run(event));
+  const event = await toApiEvent(context.request);
+  return toWebResponse(await handler(event));
 }

@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { handleApiRequest, toNetlifyEvent } from "../cloudflare/api";
+import { handleApiRequest, toApiEvent } from "../cloudflare/api";
 import { handleAdminRequest } from "../cloudflare/admin";
-import { setRuntimeEnv } from "../netlify/lib/env";
+import { setRuntimeEnv } from "../backend/lib/env";
 
 const SECRET = "test-session-secret-0123456789abcdef0123456789abcdef";
 
@@ -144,8 +144,8 @@ test("las rutas desconocidas de /api devuelven 404", async () => {
   assert.equal((await response.json()).error.code, "NOT_FOUND");
 });
 
-test("el adaptador traduce cabeceras, IP y cuerpo al evento Netlify", async () => {
-  const event = await toNetlifyEvent(
+test("el adaptador traduce cabeceras, IP y cuerpo al evento interno de la API", async () => {
+  const event = await toApiEvent(
     new Request("https://cueva.pages.dev/api/puntos/pedido?x=1", {
       method: "POST",
       headers: {
@@ -161,7 +161,7 @@ test("el adaptador traduce cabeceras, IP y cuerpo al evento Netlify", async () =
   assert.equal(event.rawUrl, "https://cueva.pages.dev/api/puntos/pedido?x=1");
   assert.equal(event.headers.host, "cueva.pages.dev");
   assert.equal(event.headers["x-forwarded-host"], "cueva.pages.dev");
-  assert.equal(event.headers["x-nf-client-connection-ip"], "203.0.113.10");
+  assert.equal(event.headers["cf-connecting-ip"], "203.0.113.10");
   assert.equal(event.isBase64Encoded, false);
   assert.deepEqual(JSON.parse(event.body || "{}"), { hola: "mundo" });
 });

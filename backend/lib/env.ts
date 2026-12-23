@@ -4,9 +4,9 @@ let runtimeEnv: RuntimeEnv | null = null;
 
 /**
  * Inyecta las variables de entorno del hosting actual.
- * Netlify las expone en `process.env`; Cloudflare Pages/Workers entrega los
- * secrets y variables en `context.env`, así que el adaptador de Pages las
- * registra aquí antes de ejecutar la API.
+ * Cloudflare Pages/Workers entrega los secrets y variables en `context.env`,
+ * así que el adaptador de Pages las registra aquí antes de ejecutar la API.
+ * En ejecución local (scripts de Bun/Node) se leen de `process.env`.
  */
 export function setRuntimeEnv(values: RuntimeEnv | null | undefined): void {
   runtimeEnv = values || null;
@@ -54,9 +54,6 @@ export const env = {
   },
   get ALLOWED_ORIGIN(): string {
     return read("ALLOWED_ORIGIN");
-  },
-  get NETLIFY_BUILD_HOOK(): string {
-    return read("NETLIFY_BUILD_HOOK");
   },
   // Deploy hook de Cloudflare Pages (Settings → Builds & deployments).
   get CLOUDFLARE_DEPLOY_HOOK(): string {

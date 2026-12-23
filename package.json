@@ -3,14 +3,14 @@
   "version": "1.9.0",
   "private": true,
   "type": "module",
-  "description": "Tienda y CMS de Cueva Boutique: React + TypeScript, Netlify Functions y Supabase.",
+  "description": "Tienda y CMS de Cueva Boutique: React + TypeScript, Cloudflare Pages Functions y Supabase.",
   "engines": {
     "bun": ">=1.4.0",
     "node": ">=22"
   },
   "scripts": {
     "dev": "vite --config admin/vite.config.ts",
-    "dev:api": "bunx netlify dev",
+    "dev:api": "bun scripts/dev-server.ts",
     "build": "bun run build:store && bun run build:admin",
     "build:store": "bun scripts/build-store.mjs",
     "build:store:node": "node scripts/build-store.mjs",
@@ -34,7 +34,6 @@
     "zod": "^3.23.8"
   },
   "devDependencies": {
-    "@netlify/functions": "^3.0.0",
     "@types/node": "^20.16.11",
     "@types/react": "^18.3.11",
     "@types/react-dom": "^18.3.0",

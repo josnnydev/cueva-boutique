@@ -10,5 +10,5 @@
     "resolveJsonModule": true,
     "types": ["node"]
   },
-  "include": ["netlify/**/*.ts", "cloudflare/**/*.ts", "functions/**/*.ts"]
+  "include": ["backend/**/*.ts", "cloudflare/**/*.ts", "functions/**/*.ts"]
 }

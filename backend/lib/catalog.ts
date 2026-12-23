@@ -294,8 +294,6 @@ export function publicCatalogHeaders(etag: string): Record<string, string> {
     // para que los cambios del admin se vean casi al instante sin castigar
     // Supabase; el cliente además pide el catálogo con cache: "no-store".
     "Cache-Control": "public, max-age=15, stale-while-revalidate=15",
-    "Netlify-CDN-Cache-Control":
-      "public, s-maxage=15, stale-while-revalidate=15",
     Vary: "Accept-Encoding"
   };
 }

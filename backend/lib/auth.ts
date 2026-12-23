@@ -1,4 +1,4 @@
-import type { HandlerEvent } from "@netlify/functions";
+import type { ApiEvent } from "./event";
 import { env } from "./env";
 import { getSupabase } from "./supabase";
 import { readCookie, verifySession, COOKIE_NAME } from "./session";
@@ -21,7 +21,7 @@ export async function emailHash(email: string): Promise<string> {
   return hashValue(email.trim().toLowerCase());
 }
 
-export async function getAdmin(event: HandlerEvent): Promise<AdminUser | null> {
+export async function getAdmin(event: ApiEvent): Promise<AdminUser | null> {
   const token = readCookie(event, COOKIE_NAME);
   const session = await verifySession(token);
   if (!session) return null;

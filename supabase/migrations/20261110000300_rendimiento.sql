@@ -465,6 +465,6 @@ $$;
 -- ============================================================================
 -- 8. Comprobación rápida (opcional)
 -- ----------------------------------------------------------------------------
--- select * from public.visitas_stats(30, 'cueva-boutique.netlify.app');
+-- select * from public.visitas_stats(30, 'cueva-boutique.pages.dev');
 -- select jobname, schedule, command from cron.job;
 -- ============================================================================

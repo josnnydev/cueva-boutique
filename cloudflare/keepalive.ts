@@ -1,12 +1,12 @@
-import { setRuntimeEnv } from "../netlify/lib/env";
-import { getSupabase } from "../netlify/lib/supabase";
+import { setRuntimeEnv } from "../backend/lib/env";
+import { getSupabase } from "../backend/lib/supabase";
 import { applySecurityHeaders } from "./security";
 import type { PagesContext } from "./types";
 
 /**
- * Equivalente HTTP de la Function programada de Netlify: consulta Supabase
- * para que el proyecto gratuito no se pause por inactividad. Cloudflare Pages
- * no programa cron, así que se invoca desde un Worker cron o un ping diario.
+ * Consulta Supabase para que el proyecto gratuito no se pause por inactividad.
+ * Cloudflare Pages no programa cron, así que se invoca desde un Worker cron o
+ * un ping diario.
  */
 export async function handleKeepaliveRequest(
   context: PagesContext

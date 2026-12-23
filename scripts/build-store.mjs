@@ -20,7 +20,7 @@ const COPY_FILES = [
 ];
 const COPY_DIRS = ["css", "js", "assets"];
 // Cloudflare Pages lee estos archivos desde el directorio de salida. Solo se
-// copian en su build (CF_PAGES=1) para no alterar el respaldo de Netlify.
+// copian en los builds de Cloudflare Pages (CF_PAGES=1).
 const CLOUDFLARE_PAGES_FILES = ["_headers", "_redirects", "_routes.json"];
 
 // Valores por defecto del CMS (coinciden con config/seed y con la tienda).
@@ -40,10 +40,7 @@ const DEFAULT_DAILY_OFFERS = {
 const PUBLIC_SITE_URL = String(process.env.SITE_URL || process.env.PUBLIC_SITE_URL || "")
   .trim()
   .replace(/\/+$/, "");
-const SITE_URL_ALIASES = [
-  "https://cueva-boutique.netlify.app",
-  "https://cueva-boutique.pages.dev"
-];
+const SITE_URL_ALIASES = ["https://cueva-boutique.pages.dev"];
 
 function sanitizeDailyOffers(raw) {
   const offers = { ...DEFAULT_DAILY_OFFERS, ...(raw || {}) };

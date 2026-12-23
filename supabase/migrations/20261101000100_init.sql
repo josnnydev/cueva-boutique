@@ -172,7 +172,7 @@ create trigger settings_touch before update on public.settings
 
 -- ============================================================================
 -- Seguridad: nadie lee ni escribe directo con anon/authenticated.
--- Solo service_role (Netlify Functions) omite RLS.
+-- Solo service_role (API de Cloudflare Pages) omite RLS.
 -- ============================================================================
 alter table public.admin_profiles enable row level security;
 alter table public.categories     enable row level security;

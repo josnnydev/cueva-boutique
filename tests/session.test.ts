@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-import { signSession, verifySession } from "../netlify/lib/session";
-import { hashValue } from "../netlify/lib/auth";
-import { setRuntimeEnv } from "../netlify/lib/env";
+import { signSession, verifySession } from "../backend/lib/session";
+import { hashValue } from "../backend/lib/auth";
+import { setRuntimeEnv } from "../backend/lib/env";
 
 const SECRET = "test-session-secret-0123456789abcdef0123456789abcdef";
 

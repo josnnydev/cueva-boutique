@@ -107,16 +107,15 @@ export async function triggerBuild(
     };
   }
 
-  const deployHook = env.CLOUDFLARE_DEPLOY_HOOK || env.NETLIFY_BUILD_HOOK;
+  const deployHook = env.CLOUDFLARE_DEPLOY_HOOK;
   if (!deployHook) {
     return {
       triggered: false,
-      reason:
-        "Falta configurar CLOUDFLARE_DEPLOY_HOOK (o NETLIFY_BUILD_HOOK) en el hosting."
+      reason: "Falta configurar CLOUDFLARE_DEPLOY_HOOK en Cloudflare Pages."
     };
   }
 
-  const provider = env.CLOUDFLARE_DEPLOY_HOOK ? "Cloudflare Pages" : "Netlify";
+  const provider = "Cloudflare Pages";
   const response = await fetch(deployHook, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

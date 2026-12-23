@@ -15,9 +15,9 @@ export const CONTENT_SECURITY_POLICY = [
 ].join("; ");
 
 /**
- * Mismas cabeceras que `_headers` y `netlify.toml`. Cloudflare Pages no aplica
- * `_headers` a las respuestas generadas por Pages Functions, así que el
- * adaptador las añade en código para las rutas /api/*, /admin/* y /keepalive.
+ * Mismas cabeceras que `_headers`. Cloudflare Pages no aplica `_headers` a las
+ * respuestas generadas por Pages Functions, así que el adaptador las añade en
+ * código para las rutas /api/*, /admin/* y /keepalive.
  */
 export const SECURITY_HEADERS: Record<string, string> = {
   "Content-Security-Policy": CONTENT_SECURITY_POLICY,

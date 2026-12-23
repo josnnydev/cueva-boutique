@@ -11,7 +11,7 @@
 --   4. Storage: lectura pública; subir/borrar solo administradores.
 --   5. Tabla rate_limits para limitar envíos por IP.
 --
--- Las escrituras reales las hace la API de Netlify con service_role, que
+-- Las escrituras reales las hace la API de Cloudflare Pages con service_role, que
 -- omite RLS. El navegador nunca recibe una clave con privilegios.
 -- ============================================================================
 

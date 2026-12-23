@@ -1,4 +1,4 @@
-import { setRuntimeEnv } from "../netlify/lib/env";
+import { setRuntimeEnv } from "../backend/lib/env";
 import { applySecurityHeaders } from "./security";
 import type { PagesContext } from "./types";
 
@@ -28,8 +28,7 @@ function withAdminHeaders(response: Response, pathname: string): Response {
 /**
  * Respaldo SPA del panel.
  *
- * En Netlify `[[redirects]] from = "/admin/*"` reescribe las rutas profundas,
- * pero en Cloudflare Pages un `_redirects` con `/admin/*` también interceptaría
+ * En Cloudflare Pages un `_redirects` con `/admin/*` interceptaría también
  * `/admin/assets/*` (los redirects se aplican antes que los estáticos). Por eso
  * el fallback se resuelve aquí: los assets reales se sirven desde ASSETS y
  * cualquier otra ruta de /admin recibe el index del panel con sus cabeceras.

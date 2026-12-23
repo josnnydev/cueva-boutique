@@ -1,12 +1,13 @@
 # Cueva Boutique — Tienda + CMS
 
-Tienda de audio, relojes, cables y lifestyle con un **CMS propio** para administrar el catálogo sin tocar código. Todo funciona con servicios gratuitos:
+Tienda de audio, relojes, cables, lifestyle, perfumes y vapeo con un **CMS propio** para administrar el catálogo sin tocar código. Todo funciona con servicios gratuitos:
 
 - **Bun** como gestor de paquetes, runtime de scripts, runner de tests y del build.
 - **React + TypeScript** para el panel `/admin`.
-- **Netlify Functions** (Node 22) solo para la API del panel, pedidos/visitas y rate limit.
+- **Cloudflare Pages Functions** (runtime Workers) solo para la API del panel, pedidos, visitas y rate limit.
 - **Supabase** para PostgreSQL, autenticación y Storage.
-- **Netlify** para hosting, CDN y builds automáticos.
+- **Cloudflare Pages** para hosting, CDN y builds automáticos.
+- **Cloudflare Workers** (cron diario) para el keepalive de Supabase.
 
 La tienda pública consulta `/api/public/catalog` en cada carga con caché corta de 15 s para mostrar productos, precios, stock, agotados, variantes y ofertas en vivo. El HTML generado en cada build se mantiene como respaldo/SEO: si la API falla, la tienda sigue funcionando con la última versión publicada.
 
@@ -16,11 +17,12 @@ La tienda pública consulta `/api/public/catalog` en cada carga con caché corta
 
 ### Tienda
 
-- 38 productos reales en 6 categorías: audífonos, cables, accesorios, relojes, lifestyle y perfumes.
+- 43 productos reales en 7 categorías: audífonos, cables, accesorios, relojes, lifestyle, perfumes y vapeo y nicotina.
 - Carrito con cantidades, total, ahorro y pedido completo por WhatsApp.
 - Ofertas flash diarias: 6 productos distintos por día, 3 con 15% y 3 con 10%.
 - Contador de oferta hasta medianoche, filtros por categoría/descuento y botón Compartir.
 - Imagen vertical (1080 × 1920) para el estado de WhatsApp con foto, nombre, descripción y precio: se genera en el navegador desde el diálogo Compartir y se puede descargar o enviar.
+- Variantes por producto: stock disponible, colores y opción con/sin micrófono; los agotados siguen visibles con el cartel «Agotado» y quedan fuera de las ofertas.
 - Registro anónimo de visitas con `sendBeacon`: cuenta páginas y productos vistos sin guardar IPs ni datos personales.
 - SEO con Open Graph, Twitter Card, JSON-LD (`ElectronicsStore`, `WebSite`, `ItemList`, `FAQPage`), `robots.txt` y `sitemap.xml`.
 - Versión visible en el pie y actualizada en cada despliegue.
@@ -32,11 +34,12 @@ La tienda pública consulta `/api/public/catalog` en cada carga con caché corta
 
 - Login seguro con Supabase Auth y cookie de sesión firmada (`HttpOnly`).
 - Dashboard con productos activos, valor del catálogo, ofertas, fotos y actividad reciente.
-- CRUD de productos: nombre, descripción, precio, precio anterior, descuento base, categoría, etiqueta, SKU y orden.
+- CRUD de productos: nombre, descripción, precio, precio anterior, descuento base, categoría, etiqueta, SKU, orden, stock, colores disponibles y opción de micrófono.
 - Galería de hasta 8 fotos por producto: se redimensionan a WebP (~1200 px) y se genera una miniatura (~480 px) de cada una.
 - Elegir la foto principal, reordenar la galería y eliminar fotos desde el panel.
 - Marcar productos como disponibles o agotados: los agotados siguen visibles con el cartel «Agotado», pero no se pueden comprar. También se puede elegir si participan en la rotación diaria.
 - CRUD de categorías con orden y visibilidad.
+- Pedidos y Puntos Cueva: consulta de pedidos, cambio de estado, ajustes de puntos, canje y acreditación al entregar.
 - Ajustes de tienda, ofertas y publicación de versiones.
 - Historial de versiones, registro de actividad y cambio de contraseña.
 - **Estadísticas de visitas:** visitas de hoy, 7 y 30 días, visitantes únicos por día, gráfico diario, top 10 de páginas/productos y origen del tráfico (Instagram, Facebook, WhatsApp, Google y directo).
@@ -47,21 +50,23 @@ La tienda pública consulta `/api/public/catalog` en cada carga con caché corta
 ## 2. Arquitectura
 
 ```
-Visitante ──► CDN ──► index.html + css/js + imágenes WebP (respaldo/SEO)
-                  └──► /api/public/catalog (Function) ──► Supabase
+Visitante ──► Cloudflare Pages CDN ──► index.html + css/js + imágenes WebP (respaldo/SEO)
+                  └──► /api/public/catalog (Pages Function) ──► Supabase
                        (catálogo en vivo, caché máxima 15 s)
 
-Admin ──► /admin (React) ──► /api/* (Function)
+Admin ──► /admin (React) ──► /api/* (Pages Function)
                                   ├──► Supabase Auth
                                   ├──► PostgreSQL
                                   └──► Storage (fotos)
 
 Cambio guardado ──► API en vivo del panel ──► tienda al recargar (sin redesplegar)
-                └──► Build hook opcional (regenera HTML de respaldo, JSON-LD, sitemap)
+                └──► Deploy hook opcional (regenera HTML de respaldo, JSON-LD, sitemap)
+
+Cron diario ──► Cloudflare Worker ──► GET /keepalive (Pages Function) ──► Supabase
 ```
 
-- **Catálogo en vivo:** al cargar la página, `js/live-catalog.js` consulta `/api/public/catalog` y repinta tarjetas, precios, stock, agotados, colores, micrófono y ofertas flash con el mismo renderizador del build (`scripts/render-card.mjs`). La API responde con `Cache-Control: max-age=15` y el service worker usa network-first con `no-store`.
-- **Respaldo/SEO:** el build escribe las 38 tarjetas en el HTML, el JSON-LD y el sitemap. Si la API falla, el navegador conserva ese HTML intacto y nunca muestra una página en blanco.
+- **Catálogo en vivo:** al cargar la página, `js/live-catalog.js` consulta `/api/public/catalog` y repinta tarjetas, precios, stock, agotados, colores, micrófono y ofertas flash con el mismo renderizador del build (`scripts/render-card.mjs`). La API responde con `Cache-Control: public, max-age=15, stale-while-revalidate=15` y el service worker usa network-first con `no-store`.
+- **Respaldo/SEO:** el build escribe las tarjetas actuales en el HTML, el JSON-LD y el sitemap. Si la API falla, el navegador conserva ese HTML intacto y nunca muestra una página en blanco.
 - **Build bajo demanda:** al guardar un producto se puede pedir un build de respaldo (máximo uno cada 10 minutos; las fotos fuerzan uno). El build regenera tarjetas, imágenes locales, JSON-LD, sitemap y versión. Ya no es obligatorio para ver cambios del admin.
 
 ### Estructura
@@ -84,24 +89,32 @@ Cambio guardado ──► API en vivo del panel ──► tienda al recargar (si
 ├── admin/                      # panel React + TypeScript (Vite)
 │   ├── src/
 │   └── vite.config.ts
-├── netlify/
-│   ├── functions/api.ts        # router REST
-│   ├── functions/keepalive.ts  # evita la pausa de Supabase
-│   └── lib/                    # auth, sesión, productos, imágenes, etc.
+├── backend/
+│   ├── api.ts                  # router REST compartido por Cloudflare Pages
+│   └── lib/                    # auth, sesión, productos, imágenes, puntos, etc.
+├── cloudflare/                 # adaptador Request/Response, seguridad y utilidades
+├── functions/
+│   ├── api/[[path]].ts         # entrada /api y /api/*
+│   ├── admin/[[path]].ts       # shell SPA para rutas profundas de /admin
+│   └── keepalive.ts            # GET /keepalive para mantener activo Supabase
+├── keepalive-worker/           # Worker cron diario (wrangler.toml + index.js)
 ├── supabase/
-│   ├── migrations/             # esquema, RLS, vista pública y bucket
-│   └── seed.sql                # categorías y ajustes iniciales
+│   ├── migrations/             # esquema, RLS, vista pública, puntos y variantes
+│   └── seed.sql                # categorías base y ajustes iniciales
 ├── scripts/
 │   ├── build-store.mjs         # build de la tienda + catálogo estático (respaldo/SEO)
-│   ├── seed-catalog.mjs        # migra los 38 productos actuales
+│   ├── dev-server.ts           # servidor local de tienda + API en Bun
+│   ├── seed-catalog.mjs        # migra el catálogo local a Supabase
 │   ├── backup.mjs              # exporta tablas e imágenes
 │   ├── verify-catalog.mjs      # comprueba el catálogo publicado
 │   └── render-card.mjs         # renderer de tarjetas
 ├── assets/img/productos/       # imágenes locales de respaldo
-├── netlify.toml                # build con Bun, funciones, redirects y cabeceras
+├── _headers                    # cabeceras de Cloudflare Pages (CSP, HSTS, caché, PWA)
+├── _redirects                  # proxy /offline.html → /offline
+├── _routes.json                # rutas que invocan Pages Functions
 ├── package.json
 ├── bun.lock                    # único lockfile (npm ya no se usa)
-├── .bun-version                # versión de Bun para Netlify
+├── .bun-version                # versión de Bun para Cloudflare Pages
 └── .env.example
 ```
 
@@ -110,9 +123,9 @@ Cambio guardado ──► API en vivo del panel ──► tienda al recargar (si
 ## 3. Requisitos
 
 - [Bun](https://bun.sh) 1.4 o superior (instalación, scripts, tests y build).
-- Node.js 22 o superior solo si quieres ejecutar las Functions en local sin Bun.
+- Node.js 22 o superior solo si quieres ejecutar el build alternativo sin Bun.
 - Cuenta gratuita de [Supabase](https://supabase.com).
-- Cuenta gratuita de [Netlify](https://netlify.com).
+- Cuenta gratuita de [Cloudflare](https://dash.cloudflare.com) (Pages + Workers).
 - Cuenta de GitHub (recomendada para el despliegue continuo).
 
 Instala Bun con:
@@ -148,22 +161,24 @@ Esto crea:
 - Triggers de `updated_at`, RLS, vista `catalog_public` y bucket `product-images`.
 - Política de lectura pública de las fotos.
 
-Después ejecuta las migraciones de funciones, seguridad y rendimiento, en este orden:
+Después ejecuta las migraciones restantes en este orden:
 
 ```
 supabase/migrations/20261110000100_visitas.sql
 supabase/migrations/20261110000200_seguridad.sql
 supabase/migrations/20261110000300_rendimiento.sql
+supabase/migrations/20261201000100_puntos.sql
+supabase/migrations/20261223000100_variantes_stock.sql
 ```
 
-Las dos últimas son idempotentes y puedes volver a ejecutarlas cuando quieras.
+Las migraciones son idempotentes y puedes volver a ejecutarlas cuando quieras.
 
 La de seguridad:
 
 - Activa RLS en todas las tablas de `public`.
 - Permite leer solo `products` y `categories` activos.
 - Prohíbe a `anon` insertar, editar o borrar.
-- Crea `rate_limits` para el límite de 5 envíos por minuto.
+- Crea `rate_limits` para el límite de envíos por minuto.
 - Deja las fotos con lectura pública y escritura solo para administradores.
 
 La de rendimiento:
@@ -173,7 +188,9 @@ La de rendimiento:
 - Añade `registrar_visita()` y `consumir_rate_limit()`: una sola llamada por visita o login.
 - Programa la limpieza de `rate_limits` con `pg_cron` (registros de más de 1 día).
 
-Después ejecuta `supabase/seed.sql` para crear las 5 categorías y los ajustes iniciales.
+La de Puntos Cueva crea las tablas, funciones y movimientos de puntos. La de variantes y stock añade `stock_quantity`, `available_colors` y `microphone_option`, actualiza la vista pública y descuenta stock al entregar pedidos.
+
+Después ejecuta `supabase/seed.sql` para crear las categorías base y los ajustes iniciales. Las categorías adicionales (Perfumes, Vapeo y nicotina, etc.) se crean o se conservan desde el panel de administración.
 
 ### 4.3 Credenciales
 
@@ -183,7 +200,7 @@ En el proyecto de Supabase abre **Settings → API Keys** (también puedes usar 
 - **Secret key** (`sb_secret_...`) → `SUPABASE_SECRET_KEY`. Pulsa el ojo para revelarla.
 - Si tu proyecto aún muestra las claves antiguas, usa `service_role` en la misma variable.
 
-> La clave secreta **nunca** va al navegador ni al repositorio. Solo se configura en Netlify y en tu `.env` local.
+> La clave secreta **nunca** va al navegador ni al repositorio. Solo se configura en Cloudflare Pages y en tu `.env` local.
 
 La clave pública (`sb_publishable_...` o `anon`) no la necesita el panel. Si la usas en otro sitio, guárdala como `SUPABASE_ANON_KEY`.
 
@@ -236,7 +253,7 @@ El captcha del login es opcional: si no configuras las claves, el login funciona
 
 1. Crea una cuenta gratis en Cloudflare y añade un sitio en **Turnstile**.
 2. Copia la **Site Key** y el **Secret Key**.
-3. En Netlify → **Environment variables** añade:
+3. En Cloudflare Pages → **Settings → Variables and Secrets** añade:
    - `VITE_TURNSTILE_SITE_KEY` → Site Key (pública, se compila en el panel).
    - `TURNSTILE_SECRET_KEY` → Secret Key (solo servidor).
 4. Vuelve a desplegar para que el panel se recompile con la Site Key.
@@ -244,8 +261,6 @@ El captcha del login es opcional: si no configuras las claves, el login funciona
 Si `TURNSTILE_SECRET_KEY` existe pero el panel no se recompiló con la Site Key, nadie podrá entrar: configura siempre las dos a la vez. Puedes comprobarlo en `GET /api/health` (campo `turnstile`).
 
 ---
-
-
 
 ## 5. Configuración local
 
@@ -263,7 +278,7 @@ SUPABASE_SECRET_KEY=sb_secret_...
 SESSION_SECRET=un-secreto-de-32-caracteres-o-mas
 
 ALLOWED_ORIGIN=http://localhost:8888
-NETLIFY_BUILD_HOOK=
+CLOUDFLARE_DEPLOY_HOOK=
 
 ADMIN_EMAIL=tu-correo@ejemplo.com
 ADMIN_PASSWORD=una-contraseña-larga
@@ -276,7 +291,7 @@ Instala dependencias:
 bun install
 ```
 
-Migra los 38 productos actuales a Supabase (sube sus fotos incluidas):
+Migra el catálogo local a Supabase (sube sus fotos incluidas):
 
 ```bash
 bun run seed
@@ -295,35 +310,34 @@ El script es idempotente: actualiza productos por `slug`, conserva los anchors `
 ### Desarrollo
 
 ```bash
-# Panel en modo desarrollo (proxy a http://localhost:8888)
-bun run dev
+# API + tienda en local (http://localhost:8888)
+bun run dev:api
 
-# API + tienda con Netlify CLI (recomendado para probar todo)
-bunx netlify-cli dev
+# Panel Vite en modo desarrollo (http://localhost:5173/admin/, proxy a 8888)
+bun run dev
 ```
 
 Abre:
 
 - Tienda: `http://localhost:8888`
-- Panel: `http://localhost:8888/admin/`
-
-Si no usas Netlify CLI, el panel de Vite en `http://localhost:5173/admin/` necesita la API en el puerto 8888.
+- Panel: `http://localhost:8888/admin/` (o `http://localhost:5173/admin/` con Vite)
 
 ### Build y verificación
 
 ```bash
 bun run typecheck
 bun test
-bun run build
+CF_PAGES=1 bun run build
 bun run verify
 ```
 
-`bun run build`:
+`bun run build` (y `bun run build:cloudflare`, que fija `CF_PAGES=1`):
 
 1. Copia la tienda a `dist/`.
 2. Consulta Supabase y regenera tarjetas, imágenes, JSON-LD, sitemap y versión.
    Las imágenes de Storage se descargan en paralelo (8 productos y 4 fotos a la vez).
-3. Compila el panel React en `dist/admin`.
+3. Copia `_headers`, `_redirects` y `_routes.json` a `dist/` para Cloudflare Pages.
+4. Compila el panel React en `dist/admin`.
 
 Si faltan las variables de Supabase, el build publica la tienda actual sin romperse.
 
@@ -340,59 +354,60 @@ Tiempos reales del proyecto en una máquina de desarrollo, antes y después de m
 | Build de la tienda | 29,9 s | ~2 s | ~15× más rápido |
 | Build completo | ~32 s | ~4,7 s | ~7× más rápido |
 
-El build de la tienda mejora sobre todo por la descarga paralela de imágenes (8 productos y 4 fotos simultáneas) y por usar el runtime de Bun. El bundle de la Function baja ~124 KB (11 %) al eliminar `ws`, porque Node 22 y Bun ya exponen `WebSocket` global.
+El build de la tienda mejora sobre todo por la descarga paralela de imágenes (8 productos y 4 fotos simultáneas) y por usar el runtime de Bun. El bundle de la API baja ~124 KB (11 %) al eliminar `ws`, porque Node 22, Bun y Workers ya exponen `WebSocket` global.
 
 Para verificar el sitio publicado:
 
 ```bash
-bun run verify -- https://cueva-boutique.netlify.app
+bun run verify -- https://cueva-boutique.pages.dev
 ```
 
 Comprueba el catálogo público, anchors, imágenes, versión y que el panel esté compilado.
 
 ---
 
-## 6. Publicar en Netlify
+## 6. Publicar en Cloudflare Pages
 
 1. Sube el proyecto a un repositorio de GitHub (**sin** `.env`, `node_modules` ni `dist`).
-2. En Netlify: **Add new site → Import an existing project → GitHub**.
-3. Selecciona el repositorio. Netlify lee `netlify.toml`:
-   - Build command: `bun install --frozen-lockfile && bun run build`
-   - Bun: `BUN_VERSION = "1.4.5"` (el build instala y compila con Bun).
-   - Publish directory: `dist`
-   - Functions: `netlify/functions` (runtime Node 22).
-4. En **Site configuration → Environment variables** añade:
+2. En Cloudflare: **Workers & Pages → Create → Pages → Connect to Git**.
+3. Selecciona el repositorio y configura:
+   - Build command: `bun install --frozen-lockfile && bun run build:cloudflare`
+   - Build output directory: `dist`
+   - `BUN_VERSION = 1.4.5` (igual que `.bun-version`)
+   - Functions directory: Cloudflare detecta `functions/` en la raíz automáticamente.
+4. En **Settings → Variables and Secrets** añade:
 
 ```env
 SUPABASE_URL=https://tu-proyecto.supabase.co
 SUPABASE_SECRET_KEY=sb_secret_...
 SESSION_SECRET=...
-ALLOWED_ORIGIN=https://cueva-boutique.netlify.app
-NETLIFY_BUILD_HOOK=...
+ALLOWED_ORIGIN=https://cueva-boutique.pages.dev
+CONTEXT=production
+CLOUDFLARE_DEPLOY_HOOK=...
 ```
 
-`SUPABASE_ANON_KEY` no es necesaria para el panel, pero puedes añadirla si la usas en otros proyectos. Si tu proyecto sigue con las claves antiguas, `SUPABASE_SECRET_KEY` acepta igualmente el valor `service_role`.
+`SUPABASE_ANON_KEY` no es necesaria para la tienda ni para el panel. Si tu proyecto sigue con las claves antiguas, `SUPABASE_SECRET_KEY` acepta igualmente el valor `service_role`.
 
-5. Crea el **build hook** en **Site configuration → Build & deploy → Build hooks**, copia la URL y guárdala como `NETLIFY_BUILD_HOOK`. Vuelve a desplegar para que la Function la lea.
+5. Opcional: crea un **Deploy hook** en **Settings → Builds & deployments → Deploy hooks**, copia la URL y guárdala como `CLOUDFLARE_DEPLOY_HOOK` (Secret). Vuelve a desplegar para que la API la lea.
 6. Comprueba `/api/health`: debe responder `configured: true` y `missing: []`.
 
-La guía detallada, con el orden exacto y solución de problemas, está en [`PUBLICAR.md`](PUBLICAR.md).
-
-**Alternativa Cloudflare Pages:** la migración a Cloudflare Pages (con Netlify
-como respaldo) está documentada paso a paso en [`CLOUDFLARE.md`](CLOUDFLARE.md).
+La guía detallada, con el orden exacto, el keepalive con Worker y solución de problemas, está en [`CLOUDFLARE.md`](CLOUDFLARE.md).
 
 ---
 
 ## 7. Usar el panel
 
-Abre `https://tu-sitio.netlify.app/admin/`.
+Abre `https://cueva-boutique.pages.dev/admin/`.
 
 - **Panel:** resumen del catálogo y actividad.
 - **Productos:** buscar, filtrar, marcar disponible/agotado, editar y eliminar.
 - **Nuevo producto:** guarda primero los datos; después sube la galería.
 - **Fotos:** puedes subir varias a la vez (máximo 8). La primera es la principal; las demás aparecen en el carrusel y en el visor ampliado de la tienda.
-- **Agotado:** al desactivar «Disponible para comprar», el producto sigue visible con el cartel «Agotado» y el botón de compra queda deshabilitado.
+- **Stock y variantes:** cantidad disponible, colores (uno por línea o separados por coma) y opción con/sin micrófono.
+- **Agotado:** al desactivar «Disponible para comprar» o dejar el stock en 0, el producto sigue visible con el cartel «Agotado» y el botón de compra queda deshabilitado.
 - **Categorías:** crea, ordena y oculta categorías. No se puede eliminar una categoría con productos.
+- **Pedidos:** consulta pedidos, cambia su estado y revisa el stock descontado al entregar.
+- **Puntos:** saldos, movimientos, ajustes y canjes de Puntos Cueva.
 - **Estadísticas:** visitas de hoy, 7 y 30 días, únicos por día, gráfico, top 10 de páginas/productos y referrers.
 - **Ajustes:** datos de contacto, ofertas diarias, versión, build manual y contraseña.
 
@@ -402,7 +417,7 @@ Abre `https://tu-sitio.netlify.app/admin/`.
 2. La tienda en vivo los muestra en ≤ 30 s (o al recargar).
 3. Cuando termines, entra a **Ajustes → Publicar versión**, escribe la nueva versión y las notas.
 4. El panel guarda la versión, lanza un build forzado y actualiza el pie de la tienda.
-5. Espera el build en Netlify y recarga la web.
+5. Espera el build en Cloudflare Pages y recarga la web.
 
 ---
 
@@ -423,7 +438,7 @@ La rotación diaria se configura en **Ajustes → Ofertas diarias**:
 - `lowDiscount`: descuento del resto (10%).
 - `startDate`, `seed` y `step`: controlan la selección estable para todos los visitantes.
 
-Un producto con `compare_at_price` y sin `base_discount` se trata como oferta manual y queda fuera de la rotación. Los descuentos se aplican en el navegador sobre el precio base; el JSON-LD usa el precio base para no quedar desactualizado.
+Un producto con `compare_at_price` y sin `base_discount` se trata como oferta manual y queda fuera de la rotación. Los descuentos se aplican en el navegador sobre el precio base; el JSON-LD usa el precio base para no quedar desactualizado. Los productos agotados nunca entran en las ofertas flash.
 
 ---
 
@@ -438,7 +453,7 @@ Cada **Publicar versión**:
 
 1. Crea un registro en `site_releases`.
 2. Actualiza `settings.site`.
-3. Dispara un build forzado.
+3. Dispara un build forzado en Cloudflare Pages.
 4. El build reemplaza `?v=` de CSS/JS y la versión del pie.
 
 El formato es `MAYOR.MENOR.PARCHE` (`1.2.1`). Para cambios de funciones usa `1.3.0`; para correcciones, `1.2.1`.
@@ -447,8 +462,8 @@ El formato es `MAYOR.MENOR.PARCHE` (`1.2.1`). Para cambios de funciones usa `1.3
 
 ## 10. Seguridad
 
-- El panel no contiene claves de Supabase. Todo pasa por Netlify Functions.
-- `SUPABASE_SECRET_KEY` y `SESSION_SECRET` solo existen en Netlify y en tu `.env` local. El navegador nunca recibe una clave con privilegios.
+- El panel no contiene claves de Supabase. Todo pasa por Cloudflare Pages Functions.
+- `SUPABASE_SECRET_KEY` y `SESSION_SECRET` solo existen en Cloudflare Pages y en tu `.env` local. El navegador nunca recibe una clave con privilegios.
 - `.gitignore` excluye cualquier `.env*`; la plantilla `.env.example` se versiona sin valores.
 - La sesión es una cookie firmada con HMAC-SHA256, `HttpOnly`, `SameSite=Lax` y `Secure` en producción. Dura 8 horas.
 - Las mutaciones exigen misma origen y la cabecera `X-CB-Request: 1`.
@@ -469,7 +484,8 @@ El formato es `MAYOR.MENOR.PARCHE` (`1.2.1`). Para cambios de funciones usa `1.3
 
 Límites de referencia (pueden cambiar):
 
-- **Netlify Free:** ~100 GB de tráfico, 300 minutos de build y 125k invocaciones al mes.
+- **Cloudflare Pages Free:** 500 builds al mes y 100 000 invocaciones de Functions al día.
+- **Cloudflare Workers Free:** 100 000 invocaciones al día y Cron Triggers (el keepalive usa una ejecución diaria).
 - **Supabase Free:** 500 MB de base de datos, 1 GB de Storage, ~5 GB de salida y pausa por inactividad.
 
 Medidas incluidas:
@@ -486,14 +502,15 @@ Medidas incluidas:
 - **PNG originales fuera del despliegue:** `dist` pasó de ~16 MB a ~7 MB.
 - **Panel con lazy load:** el login carga solo el bundle inicial y cada sección se descarga al abrirla.
 - **Fotos con `cacheControl` de 1 año** al subirlas a Supabase Storage.
-- La Function `keepalive` consulta Supabase a diario para evitar la pausa.
+- El Worker `cueva-keepalive` consulta `/keepalive` a diario para evitar la pausa de Supabase.
 - Las imágenes se redimensionan en el navegador antes de subirlas.
 - El build se limita a uno cada 10 minutos (las fotos fuerzan uno).
 - El carrito y las ofertas se calculan en el navegador, sin invocaciones.
 
 ### Qué vigilar en los paneles
 
-- **Netlify → Usage:** invocaciones de Functions (deberían bajar a solo visitas y panel), ancho de banda y minutos de build.
+- **Cloudflare → Workers & Pages → cueva-boutique:** despliegues, errores de build y uso de Pages Functions.
+- **Cloudflare → Workers & Pages → cueva-keepalive:** ejecuciones del cron y logs.
 - **Supabase → Reports / Usage:** peticiones a la API REST, salida de Storage y tamaño de la base de datos.
 - **Supabase → Database → Extensions:** confirma que `pg_cron` está activo y que el trabajo `limpiar-rate-limits` aparece en `cron.job`.
 
@@ -513,7 +530,7 @@ Guarda `backups/<fecha>/` con las tablas en JSON y las imágenes descargadas. La
 
 **`/api/health` muestra `configured: false`**
 
-Faltan variables en Netlify. Revisa `SUPABASE_URL`, `SUPABASE_SECRET_KEY` y `SESSION_SECRET` (mínimo 32 caracteres), y vuelve a desplegar.
+Faltan variables en Cloudflare Pages. Revisa `SUPABASE_URL`, `SUPABASE_SECRET_KEY` y `SESSION_SECRET` (mínimo 32 caracteres), y vuelve a desplegar.
 
 **No puedo iniciar sesión**
 
@@ -545,16 +562,17 @@ El HTML, CSS y JS originales siguen en la raíz. El respaldo previo al CMS está
 
 ## 13. Historial
 
+- **Cloudflare Pages + Supabase (23/12/2026):** Cloudflare Pages es el único hosting. El backend compartido vive en `backend/`, la API se ejecuta con un adaptador propio en `cloudflare/`, el deploy hook y el Worker cron de keepalive están operativos, y se eliminó toda la configuración exclusiva del hosting anterior.
 - **1.8.1** — 01/12/2026: acceso a «Instalar app» desde el encabezado y el menú deslizante (móvil), con el mismo flujo de iOS. Nuevo diálogo «Compartir tienda» con enlaces directos a WhatsApp e Instagram y opción de copiar el enlace; en móvil, Instagram usa el menú nativo del sistema cuando está disponible.
 - **1.8.0** — 29/11/2026: PWA instalable. Manifest con iconos 192/512/maskable generados desde el logo, service worker con caché versionada por despliegue (estáticos cache-first; HTML y `/api/public/catalog` network-first), limpieza de cachés viejas, `skipWaiting` + `clients.claim`, página offline autocontenida y botón «Instalar app» con instrucciones para iOS. `/admin`, autenticación, Supabase y WhatsApp quedan fuera de la caché.
 - **1.7.1** — 29/11/2026: fuentes autoalojadas. Se eliminan las peticiones a `fonts.googleapis.com` y `fonts.gstatic.com`; solo se incluyen los subconjuntos `latin` y `latin-ext` (18 `.woff2`, ~524 KB), con `preload` de Jost 400 y Cormorant Garamond 600, caché de 1 año `immutable` y CSP reducida a `font-src 'self'`.
-- **1.7.0** — 29/11/2026: migración a Bun (instalación, scripts, tests y build), `bun.lock` como único lockfile, build de Netlify explícito con `bun install --frozen-lockfile`, descarga de imágenes en paralelo, eliminación de `ws` y su configuración de Realtime, y bundle de la API ~11 % más pequeño. Las Functions siguen en Node 22.
+- **1.7.0** — 29/11/2026: migración a Bun (instalación, scripts, tests y build), `bun.lock` como único lockfile, build reproducible con `bun install --frozen-lockfile`, descarga de imágenes en paralelo, eliminación de `ws` y su configuración de Realtime, y bundle de la API ~11 % más pequeño.
 - **1.6.0** — 10/11/2026: optimización para los planes gratuitos. Catálogo 100 % estático (sin Functions ni Supabase por visita), sin polling, consultas con columnas explícitas y límites, índices, estadísticas agregadas en Postgres, una llamada por visita, limpieza de `rate_limits` con `pg_cron`, caché larga, `srcset`/lazy loading, PNG fuera del despliegue y lazy load del panel.
 - **1.5.1** — 10/11/2026: RLS en todas las tablas, Storage solo para administradores, Cloudflare Turnstile, honeypot, rate limit y cabeceras de seguridad (CSP, HSTS, DENY).
 - **1.5.0** — 10/11/2026: estadísticas de visitas anónimas en el panel con Supabase (hoy, 7 y 30 días, únicos por día, gráfico, top de páginas y referrers); registro con `sendBeacon`, RLS de solo inserción y exclusión de administradores y bots.
 - **1.4.0** — 06/11/2026: imagen para el estado de WhatsApp con foto, precio y descripción generada desde el botón Compartir; descarga y envío con el menú del sistema.
 - **1.3.0** — 04/11/2026: galería de hasta 8 fotos por producto, visor ampliado y estado «Agotado» visible sin permitir la compra.
-- **1.2.0** — 01/11/2026: CMS con React + TypeScript, API en Netlify Functions, Supabase (PostgreSQL, Auth y Storage), panel de productos/categorías/ajustes, versiones, actividad, catálogo en vivo y build estático con respaldo.
+- **1.2.0** — 01/11/2026: CMS con React + TypeScript, API serverless, Supabase (PostgreSQL, Auth y Storage), panel de productos/categorías/ajustes, versiones, actividad, catálogo en vivo y build estático con respaldo.
 - **1.1.0** — 01/11/2026: carrito con checkout por WhatsApp, pagos por transferencia (BHD, Banreservas y Popular), botón Compartir y versión visible.
 
 ---

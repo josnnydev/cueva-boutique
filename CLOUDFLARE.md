@@ -1,58 +1,73 @@
-# Publicar Cueva Boutique en Cloudflare Pages
+# Cueva Boutique en Cloudflare Pages + Supabase
 
-Migración a Cloudflare Pages manteniendo **Netlify como respaldo** hasta verificar
-todo en la URL nueva `*.pages.dev`. La tienda pública lee el catálogo en vivo
-desde `/api/public/catalog` al cargar (caché corta de 15 s), y el HTML generado
-en el build queda como respaldo/SEO. Así los cambios del admin (stock, precios,
-agotados, ofertas, colores y micrófono) se ven al recargar sin depender de un
-redespliegue. Las ofertas flash (`America/Santo_Domingo`), el panel, los pedidos
-por WhatsApp, Puntos Cueva, precios, productos, diseño y textos no cambian.
+**Cloudflare Pages es el único hosting** de Cueva Boutique. La tienda pública, el
+panel de administración y la API funcionan con Cloudflare Pages + Pages
+Functions + Supabase, sin ningún otro proveedor de hosting.
 
-## Qué se añadió
+La tienda pública lee el catálogo en vivo desde `/api/public/catalog` al cargar
+(caché corta de 15 s), y el HTML generado en el build queda como respaldo/SEO.
+Así los cambios del admin (stock, precios, agotados, ofertas, colores y
+micrófono) se ven al recargar sin depender de un redespliegue. Las ofertas flash
+(`America/Santo_Domingo`), el panel, los pedidos por WhatsApp, Puntos Cueva,
+precios, productos, diseño y textos se mantienen.
 
-- `functions/api/[[path]].ts`: recibe `/api` y `/api/*` y ejecuta la misma
-  Function que Netlify (`netlify/functions/api.ts`) mediante un adaptador
-  (`cloudflare/api.ts`). Las variables se leen de `context.env`.
-- `functions/admin/[[path]].ts`: sirve el shell del panel para rutas profundas
-  de `/admin/*`. Los assets `/admin/assets/*` quedan excluidos en `_routes.json`
-  y se sirven como estáticos con caché inmutable.
-- `functions/keepalive.ts`: equivalente HTTP de la Function programada de
-  Netlify (`GET /keepalive`).
-- `cloudflare/`: adaptador de `Request`/`Response`, cabeceras de seguridad y
-  utilidades Web Crypto compatibles con Workers, Node y Bun.
-- `_headers`: cabeceras de `netlify.toml` adaptadas a Cloudflare (CSP, HSTS,
-  caché, panel, PWA). Se copia a `dist/` solo en builds de Cloudflare
-  (`CF_PAGES=1`).
+Estado actual del catálogo en producción (23/12/2026): **43 productos** y
+**7 categorías** (`Audífonos`, `Cables`, `Accesorios`, `Relojes`, `Lifestyle`,
+`Perfumes` y `Vapeo y nicotina`). Los datos reales viven en Supabase y no se
+modifican al desplegar.
+
+## 1. Arquitectura y archivos clave
+
+- `backend/api.ts`: router REST compartido. Atiende catálogo público, login,
+  productos, categorías, imágenes, pedidos, Puntos Cueva, visitas, ajustes y
+  build.
+- `backend/lib/`: lógica del backend (auth, sesión, productos, categorías,
+  imágenes, catálogo, puntos, estadísticas, validación, seguridad, Supabase).
+- `cloudflare/`: adaptador de `Request`/`Response` de Cloudflare Pages
+  (`cloudflare/api.ts` traduce la petición a `ApiEvent`), cabeceras de
+  seguridad y utilidades Web Crypto compatibles con Workers, Node y Bun.
+- `functions/api/[[path]].ts` y `functions/api/index.ts`: reciben `/api` y
+  `/api/*` y ejecutan la API. Las variables se leen de `context.env`.
+- `functions/admin/[[path]].ts` y `functions/admin/index.ts`: sirven el shell
+  del panel para rutas profundas de `/admin/*`. Los assets `/admin/assets/*`
+  quedan excluidos en `_routes.json` y se sirven como estáticos con caché
+  inmutable.
+- `functions/keepalive.ts`: endpoint `GET /keepalive` que consulta Supabase para
+  que el proyecto gratuito no se pause por inactividad. También responde a
+  `HEAD` y `POST`.
+- `_headers`: CSP, HSTS, caché, panel y PWA. Se copia a `dist/` en builds de
+  Cloudflare (`CF_PAGES=1`).
 - `_redirects`: proxy `/offline.html /offline 200` para evitar el 308 de URLs
   limpias de Cloudflare (el service worker precachea `/offline.html`).
 - `_routes.json`: limita las invocaciones de Functions a `/api`, `/api/*`,
   `/admin`, `/admin/*` y `/keepalive`, excluyendo `/admin/assets/*`.
 - `scripts/build-store.mjs`: copia `_headers`, `_redirects` y `_routes.json` a
   `dist/` cuando `CF_PAGES=1`.
-- `CLOUDFLARE_DEPLOY_HOOK`: deploy hook opcional para que el panel regenere el
-  HTML estático/SEO de respaldo (tiene prioridad sobre `NETLIFY_BUILD_HOOK`). Ya
-  no hace falta para que la tienda muestre los cambios del admin.
+- `CLOUDFLARE_DEPLOY_HOOK`: deploy hook de Cloudflare Pages para que el panel
+  regenere el HTML estático/SEO de respaldo. No hace falta para que la tienda
+  muestre los cambios del admin.
 - `js/live-catalog.js` y `js/render-card.js`: la tienda consulta
   `/api/public/catalog` al cargar, vuelve a pintar tarjetas y filtros con el
   mismo renderizador del build, y si la API falla conserva intacto el HTML
   generado. El service worker usa network-first con `no-store` para el catálogo.
-
-`netlify.toml`, `netlify/functions/` y el resto de la configuración de Netlify
-se conservan intactos. No borres Netlify hasta completar la verificación.
+- `keepalive-worker/`: Worker cron diario que llama a `GET /keepalive`.
 
 ---
 
-## 1. Requisitos previos
+## 2. Requisitos previos
 
 1. El repositorio debe estar en GitHub con los últimos cambios en `main`.
-2. Ten a mano los valores de `.env` o de Netlify: `SUPABASE_URL`,
+2. Ten a mano los valores de `.env` o de Cloudflare Pages: `SUPABASE_URL`,
    `SUPABASE_SECRET_KEY`, `SESSION_SECRET`, `ALLOWED_ORIGIN` y, si usas captcha,
    `TURNSTILE_SECRET_KEY` y `VITE_TURNSTILE_SITE_KEY`.
 3. No subas `.env`, `node_modules` ni `dist` al repositorio.
 
 ---
 
-## 2. Crear el proyecto en Cloudflare Pages
+## 3. Proyecto en Cloudflare Pages
+
+El proyecto `cueva-boutique` ya está creado y conectado a GitHub. Si necesitas
+recrearlo o revisar la configuración:
 
 1. Entra a <https://dash.cloudflare.com> → **Workers & Pages**.
 2. **Create** → **Pages** → **Connect to Git**.
@@ -75,7 +90,7 @@ se conservan intactos. No borres Netlify hasta completar la verificación.
 
 ---
 
-## 3. Variables y Secrets
+## 4. Variables y Secrets
 
 En el proyecto de Pages: **Settings → Variables and Secrets**. Configura en
 **Production** (y duplica en **Preview** si quieres que los previews funcionen).
@@ -95,16 +110,16 @@ Los cambios de variables solo aplican en el siguiente despliegue.
 | --- | --- | --- |
 | `SUPABASE_URL` | `https://TU-PROYECTO.supabase.co` | Texto |
 | `SUPABASE_SECRET_KEY` | `sb_secret_...` (o `service_role`) | **Secret** |
-| `SESSION_SECRET` | El mismo secreto largo de Netlify (≥32 caracteres) | **Secret** |
+| `SESSION_SECRET` | Secreto largo (≥32 caracteres) | **Secret** |
 | `ALLOWED_ORIGIN` | `https://cueva-boutique.pages.dev` (tu URL real, sin `/` final) | Texto |
 | `CONTEXT` | `production` | Texto |
-| `CLOUDFLARE_DEPLOY_HOOK` | URL del deploy hook (paso 5, opcional como respaldo) | **Secret** |
+| `CLOUDFLARE_DEPLOY_HOOK` | URL del deploy hook (paso 6, opcional como respaldo) | **Secret** |
 | `TURNSTILE_SECRET_KEY` | Secret Key de Turnstile, si lo usas | **Secret** |
 | `VITE_TURNSTILE_SITE_KEY` | Site Key de Turnstile, si lo usas | Texto (build) |
 
 - `SUPABASE_ANON_KEY` no es necesaria para la tienda ni para el panel.
-- **No** configures `NETLIFY_BUILD_HOOK` en Cloudflare: ahí debe ir
-  `CLOUDFLARE_DEPLOY_HOOK`. Si ambos existen, el código prioriza Cloudflare.
+- `CLOUDFLARE_DEPLOY_HOOK` es la única variable de deploy hook que usa la
+  aplicación.
 - `ADMIN_EMAIL`, `ADMIN_PASSWORD` y `ADMIN_NAME` son solo para el seed local; no
   las pongas en Cloudflare.
 - Si usas Turnstile, añade el dominio `*.pages.dev` (y luego el dominio final)
@@ -118,7 +133,7 @@ Pulsa **Save and deploy**. Si el primer deploy falla, revisa los logs del build.
 
 ---
 
-## 4. Fallback con Node si Bun falla en Cloudflare
+## 5. Fallback con Node si Bun falla en Cloudflare
 
 El código no cambia: el build de la tienda y el panel funcionan con Node 22.
 
@@ -136,7 +151,7 @@ Supabase en el build; sin ellas el build publica el respaldo estático local.
 
 ---
 
-## 5. Deploy hook opcional (respaldo de HTML/SEO)
+## 6. Deploy hook opcional (respaldo de HTML/SEO)
 
 La tienda ya **no depende** del deploy hook para mostrar cambios: al cargar la
 página consulta `/api/public/catalog` (caché máxima de 15 s) y actualiza
@@ -163,25 +178,22 @@ HTML estático. Sin el hook, la tienda, la API y el panel siguen funcionando en
 vivo; solo queda sin regenerar el HTML de respaldo/SEO hasta el siguiente push.
 
 El botón **Ajustes → Regenerar tienda ahora** llama a `POST /api/build` con
-`force: true`; el código ya prioriza `CLOUDFLARE_DEPLOY_HOOK` sobre
-`NETLIFY_BUILD_HOOK`. **Ya está configurado y verificado en producción:** desde
-el admin se ejecutó `POST /api/build` con `force: true`, respondió
+`force: true`. **Ya está configurado y verificado en producción:** desde el
+admin se ejecutó `POST /api/build` con `force: true`, respondió
 `{"triggered":true,"reason":"Build iniciado en Cloudflare Pages."}` y Cloudflare
-Pages publicó un despliegue nuevo (cambió el sello `?v=...` del HTML estático)
-manteniendo la tienda operativa.
+Pages publicó un despliegue nuevo manteniendo la tienda operativa.
 
 ---
 
-## 6. Keepalive de Supabase en Cloudflare
+## 7. Keepalive de Supabase con Worker cron
 
-Cloudflare Pages no ejecuta tareas programadas. La Function de Netlify
-(`netlify/functions/keepalive.ts`) sigue existiendo como respaldo, pero tras
-apagar Netlify necesitas un ping diario para que el proyecto gratuito de
-Supabase no se pause. `GET https://cueva-boutique.pages.dev/keepalive` consulta
-Supabase y responde `{"ok":true,...}` (también responde a `HEAD` y `POST`).
+Cloudflare Pages no ejecuta tareas programadas. Para que el proyecto gratuito de
+Supabase no se pause por inactividad, `GET
+https://cueva-boutique.pages.dev/keepalive` consulta Supabase y responde
+`{"ok":true,...}` (también responde a `HEAD` y `POST`).
 
-El Worker ya está en el repositorio, listo para desplegar gratis con el plan
-Free de Cloudflare Workers:
+El Worker está en el repositorio y desplegado gratis con el plan Free de
+Cloudflare Workers:
 
 - `keepalive-worker/index.js`: `scheduled` hace el ping diario a
   `KEEPALIVE_URL` y `fetch` permite probarlo manualmente.
@@ -236,7 +248,22 @@ Triggers → Cron Triggers** agrega `0 12 * * *` y la variable
 
 ---
 
-## 7. Ofertas flash, seguridad y SEO (correcciones aplicadas)
+## 8. Catálogo en vivo, ofertas flash, seguridad y SEO
+
+### Catálogo en vivo
+
+- `GET /api/public/catalog` responde con `ETag` y
+  `Cache-Control: public, max-age=15, stale-while-revalidate=15`, además de
+  `Access-Control-Allow-Origin: *`.
+- `js/live-catalog.js` consulta el catálogo al cargar y actualiza tarjetas,
+  precios, stock, agotados, variantes, filtros y ofertas con el renderizador
+  compartido.
+- `sw.js` usa network-first con `no-store` para `/api/public/catalog`, de modo
+  que el service worker no sirve datos viejos.
+- Si la API falla, la página conserva el HTML de respaldo generado en el build.
+- El filtro de categorías se regenera desde las categorías activas de Supabase.
+  En producción están activas las 7 categorías, incluidas `Perfumes` (3
+  productos) y `Vapeo y nicotina` (5 productos).
 
 ### Ofertas flash
 
@@ -245,13 +272,13 @@ Triggers → Cron Triggers** agrega `0 12 * * *` y la variable
   `lowDiscount: 10`, `startDate: "2026-10-31"`, `seed: 484`, `step: 0`.
   Antes tenía `highCount: 10` y `lowDiscount: 15`, por lo que no había tres
   ofertas al 15% y tres al 10%.
-- `netlify/lib/validation.ts` ahora rechaza `highCount > count` o
+- `backend/lib/validation.ts` ahora rechaza `highCount > count` o
   `highDiscount < lowDiscount` desde el panel.
-- `netlify/lib/catalog.ts` y `scripts/build-store.mjs` sanean los valores antes
+- `backend/lib/catalog.ts` y `scripts/build-store.mjs` sanean los valores antes
   de usarlos, de modo que un registro corrupto no vuelva a romper la tienda.
 - Los productos agotados (`soldOut`) se excluyen siempre de las ofertas, tanto
   en la tienda (`js/app.js`) como en el servidor que cobra el pedido
-  (`netlify/lib/puntos-calc.ts` y `netlify/lib/puntos.ts`). Las tarjetas
+  (`backend/lib/puntos-calc.ts` y `backend/lib/puntos.ts`). Las tarjetas
   agotadas también llevan `data-offer-eligible="false"`.
 - El contador termina a medianoche de `America/Santo_Domingo` (04:00 UTC),
   calculada de forma explícita en `js/app.js`, sin depender de la zona horaria
@@ -260,16 +287,16 @@ Triggers → Cron Triggers** agrega `0 12 * * *` y la variable
 ### JSON-LD, URLs y mapa
 
 - `scripts/build-store.mjs` calcula `priceRange` del JSON-LD desde el catálogo
-  real: `$250 - $3,500` (antes estaba fijo en `$250 - $2,750`). También marca
-  `OutOfStock` en los productos agotados y actualiza el `lastmod` del sitemap.
-- `index.html`, `robots.txt` y `sitemap.xml` ahora apuntan a
-  `https://cueva-boutique.pages.dev/`. Si alguna vez vuelves a Netlify o usas
-  un dominio propio, define `SITE_URL=https://tu-dominio` en las variables del
-  build: `build-store.mjs` reemplaza automáticamente las URLs canónicas,
-  Open Graph, JSON-LD, sitemap y robots.
+  real. También marca `OutOfStock` en los productos agotados y actualiza el
+  `lastmod` del sitemap.
+- `index.html`, `robots.txt` y `sitemap.xml` apuntan a
+  `https://cueva-boutique.pages.dev/`. Si usas un dominio propio, define
+  `SITE_URL=https://tu-dominio` en las variables del build: `build-store.mjs`
+  reemplaza automáticamente las URLs canónicas, Open Graph, JSON-LD, sitemap y
+  robots.
 - La CSP incluye `https://www.google.com` y `https://maps.google.com` en
-  `frame-src` para que el mapa de contacto cargue. El cambio está en
-  `_headers`, `cloudflare/security.ts` y `netlify.toml`.
+  `frame-src` para que el mapa de contacto cargue. El cambio está en `_headers`
+  y `cloudflare/security.ts`.
 - El CORS acepta el mismo host de la petición además de `ALLOWED_ORIGIN`,
   evitando bloqueos si el sitio se abre desde el dominio `pages.dev` o un
   preview. Las mutaciones siguen exigiendo `Origin` válido y
@@ -305,7 +332,7 @@ Qué agrega y corrige:
   `STOCK_INSUFICIENTE` y revierte todo: el pedido sigue `nuevo`, no se acreditan
   puntos y no se descuenta stock. Si el pedido ya estaba entregado, la operación
   es idempotente y no vuelve a restar stock.
-- Los productos existentes reciben stock `99`, sin colores y sin opción de
+- Los productos existentes recibieron stock `99`, sin colores y sin opción de
   micrófono, por lo que siguen vendiéndose como antes (solo con cantidad).
 
 Si necesitas ejecutarla manualmente (por ejemplo, en un proyecto Supabase nuevo
@@ -338,24 +365,23 @@ Comportamiento en la tienda y el panel:
   agrupa cantidades repetidas de la misma variante, aplica el descuento flash
   del día y calcula los Puntos Cueva sobre el total final. El stock solo baja
   al marcar el pedido como entregado en el panel.
-- **Ejemplo real configurado:** `KZ ZSN Pro X` quedó con colores `Oro`, `Azul`
-  y `Negro`, opción de micrófono activada y stock `12` (coincide con su
-  descripción actual de “3 colores”). Puedes ajustar su stock o variantes desde
-  **Admin → Productos** en cualquier momento.
+- **Ejemplo real configurado:** `KZ ZSN Pro X` tiene colores `Oro`, `Azul` y
+  `Negro`, opción de micrófono activada y stock `12`. Puedes ajustar su stock o
+  variantes desde **Admin → Productos** en cualquier momento.
 
 > La tienda consulta el catálogo en vivo al cargar, por lo que el stock,
 > precios, agotados, variantes y ofertas se ven al recargar sin esperar al
 > redespliegue. El HTML estático de respaldo/SEO se regenera con el deploy hook
-> opcional o con un push (ver paso 5).
+> opcional o con un push (ver paso 6).
 
 ---
 
-## 8. Verificación antes de apagar Netlify
+## 9. Verificación en producción
 
-No borres `netlify.toml`, `netlify/` ni el sitio de Netlify hasta completar esta
-lista en la URL `*.pages.dev`.
+Cloudflare Pages es el único hosting. Verifica siempre en
+`https://cueva-boutique.pages.dev` después de cada despliegue.
 
-### 8.1 Automática
+### 9.1 Automática
 
 ```bash
 bun run verify -- https://cueva-boutique.pages.dev
@@ -363,7 +389,7 @@ bun run verify -- https://cueva-boutique.pages.dev
 
 Debe mostrar el catálogo completo, versión actual y `Todo correcto.`
 
-### 8.2 API y cabeceras
+### 9.2 API y cabeceras
 
 ```bash
 BASE=https://cueva-boutique.pages.dev
@@ -393,13 +419,15 @@ curl -sS "$BASE/keepalive"
 # {"ok":true,...}
 ```
 
-### 8.3 Flujo funcional
+### 9.3 Flujo funcional
 
 - [ ] La tienda muestra los productos, precios, textos, imágenes limpias y el
       pie con la versión actual.
+- [ ] Las categorías activas aparecen como filtros; en producción están
+      `Perfumes` (3) y `Vapeo y nicotina` (5).
 - [ ] Las ofertas flash rotan con la zona `America/Santo_Domingo` y muestran
-      siempre 3 productos al 15% y 3 al 10%, sin agotados, con precio original
-      tachado, precio final y etiqueta.
+      siempre 6 productos distintos: 3 al 15% y 3 al 10%, sin agotados, con
+      precio original tachado, precio final y etiqueta.
 - [ ] El carrito genera el pedido por WhatsApp con los mismos mensajes/totales,
       incluyendo color, con/sin micrófono, cantidad y precio unitario final.
 - [ ] Un producto con stock, colores y micrófono muestra sus selectores y
@@ -417,12 +445,13 @@ curl -sS "$BASE/keepalive"
       tienda se ve el cambio sin redesplegar (caché máxima de 15 s). Si la API
       falla, la página sigue mostrando el HTML de respaldo, nunca en blanco.
 - [ ] Guardar un producto actualiza la API en vivo; **Ajustes → Publicar
-      versión** dispara el deploy hook de respaldo y termina con un build nuevo.
+      versión** o **Regenerar tienda ahora** dispara el deploy hook de respaldo
+      y termina con un build nuevo.
 - [ ] Un pedido real de prueba por WhatsApp funciona desde móvil.
 - [ ] La PWA se instala, el service worker se actualiza y `/offline.html`
       funciona sin conexión.
 
-### 8.4 Comprobaciones de seguridad
+### 9.4 Comprobaciones de seguridad
 
 - [ ] `POST /api/...` sin cabecera `X-CB-Request: 1` devuelve 403 `CSRF_CHECK`.
 - [ ] Un `Origin` ajeno devuelve 403 `ORIGIN_NOT_ALLOWED`.
@@ -431,19 +460,20 @@ curl -sS "$BASE/keepalive"
 - [ ] `SUPABASE_SECRET_KEY`, `SESSION_SECRET` y `CLOUDFLARE_DEPLOY_HOOK` están
       como Secrets cifrados en Cloudflare.
 
-### 8.5 Después de verificar
+### 9.5 Después de verificar
 
 1. Opcional: conecta tu dominio propio en **Custom domains** y actualiza
    `ALLOWED_ORIGIN`, Turnstile, y las URLs canónicas/Open Graph/JSON-LD de
    `index.html`, `robots.txt` y `sitemap.xml` cuando decidas el dominio final.
-2. Mantén Netlify sin desplegar y como respaldo mientras te familiarizas con
-   Cloudflare. Puedes borrarlo más adelante si todo sigue bien.
-3. No borres todavía `netlify.toml` ni `netlify/functions/` si quieres conservar
-   el respaldo y la posibilidad de volver atrás.
+2. Revisa que el último despliegue en **Cloudflare → Workers & Pages →
+   cueva-boutique** esté activo y que el Worker `cueva-keepalive` siga con su
+   cron.
+3. Conserva las copias de seguridad de Supabase (`bun run backup`): Cloudflare
+   Pages no almacena la base de datos.
 
 ---
 
-## 9. Solución rápida de problemas
+## 10. Solución rápida de problemas
 
 - **`configured: false` o faltan variables:** revisa los nombres exactos en
   **Variables and Secrets** y vuelve a desplegar; los cambios no aplican al
@@ -461,20 +491,23 @@ curl -sS "$BASE/keepalive"
   persiste, comprueba `/api/public/catalog` y la consola del navegador.
 - **Error de captcha:** configura `VITE_TURNSTILE_SITE_KEY` y
   `TURNSTILE_SECRET_KEY` a la vez y agrega el hostname en Turnstile.
-- **Build con Bun falla:** usa el fallback de la sección 4.
+- **Build con Bun falla:** usa el fallback de la sección 5.
 - **Sin conexión no aparece la página offline:** verifica que `/offline.html`
   responde 200 en Cloudflare y que `sw.js` se sirve con
   `Cache-Control: max-age=0, must-revalidate`.
+- **`/keepalive` no responde:** verifica que `functions/keepalive.ts` esté
+  desplegado y que el Worker tenga `KEEPALIVE_URL` apuntando a
+  `https://cueva-boutique.pages.dev/keepalive`.
 
 ---
 
-## 10. Lista corta de revisión mensual (plan gratuito)
+## 11. Lista corta de revisión mensual (plan gratuito)
 
 Todo lo de abajo se puede hacer gratis en unos 10 minutos:
 
 - [ ] Abrir `https://cueva-boutique.pages.dev/` y confirmar que carga la tienda,
-      las ofertas flash y el contador; revisar que no haya productos agotados
-      entre las ofertas.
+      las categorías (incluidas Perfumes y Vapeo y nicotina), las ofertas flash y
+      el contador; revisar que no haya productos agotados entre las ofertas.
 - [ ] Abrir `https://cueva-boutique.pages.dev/admin/`, iniciar sesión y mirar
       **Pedidos**, **Puntos** y **Actividad**. Cerrar sesión al terminar.
 - [ ] En **Cloudflare Dashboard → Workers & Pages → cueva-boutique**:
@@ -482,8 +515,7 @@ Todo lo de abajo se puede hacer gratis en unos 10 minutos:
       disponible (Pages Free: 500 builds/mes; Functions: 100 000 invocaciones/día).
 - [ ] En **Workers & Pages → cueva-keepalive → Settings → Triggers**: confirmar
       que el cron `0 12 * * *` sigue activo; abrir la URL
-      `https://cueva-keepalive.TU-SUBDOMINIO.workers.dev` y verificar
-      `{"ok":true}`.
+      `https://cueva-keepalive.pjosnny.workers.dev` y verificar `{"ok":true}`.
 - [ ] En **Supabase → Project Settings → Usage**: confirmar que el proyecto no
       está pausado y que el uso de base de datos/Storage está dentro del plan
       gratuito. Abrir Supabase al menos una vez al mes (el Worker mantiene el
@@ -498,110 +530,82 @@ Todo lo de abajo se puede hacer gratis en unos 10 minutos:
 
 ---
 
-## 11. Estado de la verificación (23 de diciembre de 2026)
+## 12. Estado de la verificación (23 de diciembre de 2026)
 
-- **Pruebas automáticas locales:** `bun test` (44 pruebas), `bun run typecheck`,
-  `CF_PAGES=1 bun run build:cloudflare` y `bun run verify` en verde. Incluyen
-  schemas de stock/colores/micrófono, items con variantes, render de controles,
-  agotado con stock 0, ofertas sin agotados, render de botones de categoría y
-  mapeo del catálogo en vivo de la API.
+- **Pruebas automáticas locales:** `bun test` (44 pruebas), `bun run typecheck`
+  y `CF_PAGES=1 bun run build` en verde. Incluyen schemas de stock, colores y
+  micrófono, items con variantes, render de controles, agotado con stock 0,
+  ofertas sin agotados, render de botones de categoría y mapeo del catálogo en
+  vivo de la API.
 - **Filtros de categoría dinámicos:** `build-store.mjs` regenera los botones de
   `.filters` desde las categorías activas de Supabase (conserva el orden actual
-  y añade las nuevas al final). Así `Perfumes` aparece en la tienda y
-  `verify-catalog.mjs` falla si falta el filtro de alguna categoría publicada.
-- **Variantes y stock en local (navegador + API + Supabase):** KZ ZSN Pro X
-  muestra Oro/Azul/Negro, micrófono y stock 12; los botones `+`/`-` llegan
-  hasta 12 y se deshabilitan; el carrito y WhatsApp muestran
-  `2 × KZ ZSN Pro X (Color: Azul, Sin micrófono) — $1,390 c/u = $2,780`, total
-  y 27 puntos; el pedido se guarda sin bajar stock (sigue 12), al entregarlo en
-  el admin baja a 10 y se acreditan 27 puntos; el catálogo público refleja
-  stock 10. Validaciones API: producto agotado `PRODUCTO_AGOTADO`, color o
-  micrófono faltante/inválido `VARIANTE_INVALIDA`, cantidad sobre stock
-  `STOCK_INSUFICIENTE`, variante combinada sobre 99 `CANTIDAD_INVALIDA`. Un
-  producto normal con oferta flash guardó unitario `$586.50` (−15%) y total
-  `$586.50`. Al intentar entregar con stock insuficiente respondió 409
-  `STOCK_INSUFICIENTE`, el pedido siguió `nuevo`, el stock quedó en 1 y no hubo
-  movimientos de puntos. Datos de prueba eliminados y stock de KZ restaurado a
-  12.
-- **Panel admin local con variantes:** el listado muestra la columna Stock y
-  para KZ ZSN Pro X `12`, `3 colores · micrófono`, `Disponible`; el formulario
-  de edición carga stock 12, colores `Oro`, `Azul`, `Negro` y micrófono activo,
-  con resumen `12 unidades`, `Oro, Azul, Negro`, `Con/sin micrófono`; el
-  formulario de producto nuevo parte con stock 99, sin colores y sin micrófono.
-- **Navegador headless contra el build local con Wrangler:** 38 productos,
-  6 agotados, 6 ofertas flash (3 al 15% y 3 al 10%, sin agotados), precios
-  tachados y finales correctos, contador a medianoche de Santo Domingo,
-  filtros 15%/10%, 3 Lattafa en Perfumes, enlaces de WhatsApp, carrito,
-  mapa de Google cargando dentro del iframe, PWA/offline/manifest y
-  `priceRange` `$250 - $3,500`. Sin errores de consola ni peticiones fallidas.
-- **Panel admin local:** login/logout, cookie `HttpOnly`/`Secure`/`SameSite=Lax`,
-  secciones Panel, Productos, Categorías, Pedidos, Puntos y Actividad, y
-  formulario de ofertas con `6/15/3/10/2026-10-31/484`.
-- **Deploy hook:** probado con un servidor simulado; prioridad de
-  `CLOUDFLARE_DEPLOY_HOOK` confirmada.
-- **Producción `https://cueva-boutique.pages.dev`:** `bun run verify` en verde
-  (38 productos, 6 categorías, 76 URLs de imagen). Navegador headless: 38
-  tarjetas, 6 agotados, 6 ofertas (3 al 15%: Cable KBEAR 4 núcleos, Licras
-  cortas IDXOOE, Comida para peces Hai Feng; 3 al 10%: KZ Case, Cable KZ
-  Type-C, Cable adaptador Lightning a 3.5mm), precios tachados/finales
-  correctos, contador a medianoche RD con delta 0, filtros 15%/10%, 3 Lattafa
-  en Perfumes, WhatsApp general/flotante/carrito, mapa de Google cargado en el
-  iframe, PWA/offline real sin conexión, canonical/OG/priceRange correctos y
-  cero errores de consola. `/admin/` login/logout y secciones OK. Pedido de
-  prueba completo (crear, cancelar sin acreditar, entregar y acreditar 2
-  puntos, ajuste +50, canje de 50 puntos por RD$250 y entrega con 15 puntos
-  ganados) verificado y datos de prueba eliminados de Supabase. CORS responde
-  para `pages.dev`, rechaza `evil.example` y `CSRF_CHECK`/`UNAUTHORIZED`
-  funcionan.
-- **Producción con stock y variantes (23/12/2026, commit `9bc32c8`):**
-  despliegue automático de Cloudflare Pages activo. `bun run verify --
-  https://cueva-boutique.pages.dev` en verde (38 productos, 6 categorías,
-  `stockQuantity`/`colors`/`microphoneOption` válidos, 76 URLs de imagen).
-  Navegador headless en producción: 38 tarjetas, 6 agotados, 6 ofertas flash
-  (3 al 15%: Cable KBEAR 4 núcleos `$586.50`, Licras cortas IDXOOE `$331.50`,
-  Comida para peces Hai Feng `$552.50`; 3 al 10%: Cable KZ Type-C `$585`,
-  Cable adaptador Lightning a 3.5mm `$315`, KZ Case `$225`), precios originales
-  tachados, etiquetas correctas, sin agotados, contador a medianoche RD con
-  delta de 1 segundo, filtros 15%/10% con 3 cada uno y cero errores de consola o
-  peticiones fallidas. `KZ ZSN Pro X` muestra stock 12, colores Oro/Azul/Negro y
-  selector de micrófono; al elegir `Azul` + `Sin micrófono` + cantidad 2, el
-  carrito muestra `Color: Azul · Sin micrófono`, `2 unidades` y total `$2,780`,
-  y el enlace de WhatsApp incluye
-  `2 × KZ ZSN Pro X (Color: Azul, Sin micrófono) — $1,390 c/u = $2,780`.
-  La API pública devuelve el producto con `stockQuantity: 12`, colores y
-  micrófono, y 6 agotados. No se creó ningún pedido en producción durante esta
-  comprobación.
-- **Catálogo en vivo en producción (23/12/2026, commit `51f41f7`):** la tienda
-  publicada carga `js/render-card.js` y `js/live-catalog.js`, consulta
-  `/api/public/catalog` al abrir y el service worker mantiene network-first con
-  `no-store`. `Cache-Control` público con `max-age=15`. Verificado en
-  `https://cueva-boutique.pages.dev` con navegador headless: `Lattafa Mashrabya
-  100 ml` muestra `Disponible: 1` y `$1,895`; 38 tarjetas, ofertas 3×15% +
-  3×10% sin agotados y filtro Perfumes. Prueba real sin redespliegue: se cambió
-  en Supabase `Cable KZ Type-C` de `$650`/stock `99` a `$651`/stock `0`; la API
-  lo reflejó en ~0,2 s y al recargar la tienda mostró `$651`, `stock 0`,
-  `Agotado` y lo sacó de ofertas en ~2,6 s totales, sin build nuevo (el
-  despliegue activo siguió siendo `62670137`, fuente `51f41f7`). Datos
-  restaurados a `$650`/stock `99` y tienda de vuelta a `Agregar`. Al bloquear
-  `/api/public/catalog`, la página conservó el HTML de respaldo con 38 tarjetas
-  y encabezado, sin errores de consola.
+  y añade las nuevas al final). En la verificación local se publicaron 43
+  productos y 7 categorías.
+- **Variantes y stock en local (navegador + API + Supabase):** `KZ ZSN Pro X`
+  muestra Oro/Azul/Negro, micrófono y stock 12; los botones `+`/`-` llegan hasta
+  12 y se deshabilitan; el carrito y WhatsApp muestran producto, variante,
+  cantidad, precio unitario y total. Validaciones API: producto agotado
+  `PRODUCTO_AGOTADO`, color o micrófono faltante/inválido `VARIANTE_INVALIDA`,
+  cantidad sobre stock `STOCK_INSUFICIENTE`, variante combinada sobre el límite
+  `CANTIDAD_INVALIDA`. Al intentar entregar con stock insuficiente la API
+  responde 409 `STOCK_INSUFICIENTE` sin acreditar puntos ni descontar stock.
+- **Panel admin local con variantes:** el listado muestra la columna Stock y el
+  formulario de edición carga stock, colores y micrófono; el formulario de
+  producto nuevo parte con stock 99, sin colores y sin micrófono.
+- **Tienda pública en producción (`https://cueva-boutique.pages.dev`):**
+  - `bun run verify -- https://cueva-boutique.pages.dev` en verde con el
+    catálogo completo y el panel compilado.
+  - Navegador headless: **43 tarjetas**, **7 agotados**, **7 categorías**
+    (`Audífonos` 17, `Cables` 11, `Accesorios` 1, `Relojes` 2, `Lifestyle` 4,
+    `Perfumes` 3 y `Vapeo y nicotina` 5). Los precios, stock y estado agotado de
+    las 43 tarjetas coincidieron con `/api/public/catalog`.
+  - Ofertas flash: 6 productos distintos, 3 al 15% y 3 al 10%, sin agotados,
+    con precio original tachado, precio final y etiqueta; contador hasta
+    medianoche de Santo Domingo con delta menor de 90 s.
+  - Filtros `Perfumes` (3 Lattafa) y `Vapeo y nicotina` (5 productos)
+    funcionando. `KZ ZSN Pro X` muestra stock 12, colores Oro/Azul/Negro y
+    opción de micrófono; al elegir `Azul` + `Sin micrófono` + cantidad 2 el
+    carrito muestra `Color: Azul · Sin micrófono`, total `$2,502` con el
+    descuento flash del 10% y el enlace de WhatsApp incluye
+    `2 × KZ ZSN Pro X (Color: Azul, Sin micrófono) — $1,251 c/u (10% OFF) = $2,502`.
+  - Cero errores de consola o peticiones fallidas (ignorando el bloqueo
+    intencional de `wa.me`).
+- **Admin, CRUD y reflejo en vivo en producción:** login/logout con cookie
+  `HttpOnly`, `Secure` y `SameSite=Lax`; se creó un producto temporal de prueba
+  con stock 5, colores Rojo/Azul y micrófono activo y apareció al instante en la
+  API y en la tienda (44 tarjetas). Se editó a precio `$1,450`, stock 7, colores
+  Rojo/Azul/Verde y sin micrófono; el catálogo lo reflejó y la tienda lo mostró
+  al recargar en ~2 s. Después se eliminó desde el admin y la tienda volvió a 43
+  productos. **No se modificó ningún producto, precio ni dato real.**
+- **Puntos Cueva y pedidos en producción:** con el producto temporal y un
+  teléfono de prueba se verificó saldo 0, pedido pendiente con 14 puntos,
+  cancelación (saldo 0, sin acreditar), entrega de un pedido (14 puntos
+  disponibles y stock 7 → 6), ajuste `+50` (saldo 64), canje de 50 puntos
+  (`subtotal $1,450`, `descuento $250`, `total $1,200`, `puntosGanados 12`) y
+  entrega con stock 6 → 5 y saldo final 26. El admin listó los 3 pedidos
+  (`entregado:1200`, `entregado:1450`, `cancelado:1450`). Los pedidos, puntos,
+  movimientos, cliente y auditorías del teléfono de prueba se eliminaron al
+  terminar.
+- **Deploy hook desde el admin:** el botón **Regenerar tienda ahora** ejecutó
+  `POST /api/build` con `force: true` y respondió
+  `{"triggered":true,"reason":"Build iniciado en Cloudflare Pages."}`; Cloudflare
+  Pages publicó un despliegue nuevo y la tienda siguió operativa.
 - **Keepalive:** `GET /keepalive` en producción responde `{"ok":true,...}`; el
-  Worker pasó las pruebas unitarias, `wrangler deploy --dry-run` y ya está
+  Worker pasó las pruebas unitarias, `wrangler deploy --dry-run` y está
   desplegado en <https://cueva-keepalive.pjosnny.workers.dev> con cron
   `0 12 * * *` (respondió `{"ok":true,...,"status":200}`).
-- **Configuración manual de Cloudflare verificada (23/12/2026):**
-  - `ALLOWED_ORIGIN` ya es `https://cueva-boutique.pages.dev`: un `POST` con
-    `Origin: https://cueva-boutique.netlify.app` responde 403
-    `ORIGIN_NOT_ALLOWED`, mientras que con `Origin:
-    https://cueva-boutique.pages.dev` pasa la comprobación de origen (sin
-    `X-CB-Request` responde `CSRF_CHECK`, no `ORIGIN_NOT_ALLOWED`).
-  - `CLOUDFLARE_DEPLOY_HOOK` ya está configurado y funcionando: el disparo real
-    desde producción respondió `triggered: true` con
-    “Build iniciado en Cloudflare Pages.” y el despliegue nuevo quedó publicado
-    automáticamente.
-
-### Único paso manual restante
-
-- Cuando lo consideres oportuno, decidir si se apaga Netlify. No borrar todavía
-  `netlify.toml` ni `netlify/functions/` si quieres conservar el respaldo y la
-  posibilidad de volver atrás.
+- **Catálogo en vivo sin redespliegue:** prueba real cambiando temporalmente en
+  Supabase `Cable KZ Type-C` de `$650`/stock `99` a `$651`/stock `0`; la API lo
+  reflejó en ~0,2 s y la tienda al recargar mostró `$651`, `Agotado` y lo sacó
+  de ofertas en ~2,6 s, sin build nuevo. Datos restaurados a `$650`/stock `99`.
+- **Seguridad y configuración manual verificada:** `ALLOWED_ORIGIN` es
+  `https://cueva-boutique.pages.dev`; un `POST` con un `Origin` ajeno responde
+  403 `ORIGIN_NOT_ALLOWED`, mientras que con el origen correcto pasa la
+  comprobación (sin `X-CB-Request` responde `CSRF_CHECK`, no
+  `ORIGIN_NOT_ALLOWED`). `CLOUDFLARE_DEPLOY_HOOK` está configurado y funcionando.
+- **Limpieza completada:** el backend compartido se movió de la carpeta antigua
+  a `backend/`, la API de Pages usa un adaptador propio sin tipos de terceros y
+  se eliminaron la configuración, variables y documentación exclusivas del
+  hosting anterior. No se borró nada de Supabase ni se alteraron precios,
+  productos o datos reales; solo se crearon y limpiaron registros temporales de
+  prueba.

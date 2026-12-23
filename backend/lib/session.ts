@@ -1,4 +1,4 @@
-import type { HandlerEvent } from "@netlify/functions";
+import type { ApiEvent } from "./event";
 import { env } from "./env";
 import { getHeader } from "./http";
 import {
@@ -70,7 +70,7 @@ export async function verifySession(
   }
 }
 
-export function readCookie(event: HandlerEvent, name: string): string | undefined {
+export function readCookie(event: ApiEvent, name: string): string | undefined {
   const header = getHeader(event, "cookie");
   if (!header) return undefined;
 
