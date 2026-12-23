@@ -8,7 +8,7 @@ Tienda de audio, relojes, cables y lifestyle con un **CMS propio** para administ
 - **Supabase** para PostgreSQL, autenticación y Storage.
 - **Netlify** para hosting, CDN y builds automáticos.
 
-El catálogo viaja **dentro del HTML generado en cada build**. El visitante no consulta Supabase ni las Functions para ver productos: solo descarga estáticos desde el CDN.
+La tienda pública consulta `/api/public/catalog` en cada carga con caché corta de 15 s para mostrar productos, precios, stock, agotados, variantes y ofertas en vivo. El HTML generado en cada build se mantiene como respaldo/SEO: si la API falla, la tienda sigue funcionando con la última versión publicada.
 
 ---
 
@@ -16,7 +16,7 @@ El catálogo viaja **dentro del HTML generado en cada build**. El visitante no c
 
 ### Tienda
 
-- 35 productos reales en 5 categorías: audífonos, cables, accesorios, relojes y lifestyle.
+- 38 productos reales en 6 categorías: audífonos, cables, accesorios, relojes, lifestyle y perfumes.
 - Carrito con cantidades, total, ahorro y pedido completo por WhatsApp.
 - Ofertas flash diarias: 6 productos distintos por día, 3 con 15% y 3 con 10%.
 - Contador de oferta hasta medianoche, filtros por categoría/descuento y botón Compartir.
@@ -47,22 +47,22 @@ El catálogo viaja **dentro del HTML generado en cada build**. El visitante no c
 ## 2. Arquitectura
 
 ```
-Visitante ──► Netlify CDN ──► index.html + css/js + imágenes WebP
-                              (catálogo ya incluido, sin Functions)
+Visitante ──► CDN ──► index.html + css/js + imágenes WebP (respaldo/SEO)
+                  └──► /api/public/catalog (Function) ──► Supabase
+                       (catálogo en vivo, caché máxima 15 s)
 
 Admin ──► /admin (React) ──► /api/* (Function)
                                   ├──► Supabase Auth
                                   ├──► PostgreSQL
                                   └──► Storage (fotos)
 
-Cambio guardado ──► API en vivo del panel
-                └──► Build hook de Netlify (HTML estático, JSON-LD, sitemap)
+Cambio guardado ──► API en vivo del panel ──► tienda al recargar (sin redesplegar)
+                └──► Build hook opcional (regenera HTML de respaldo, JSON-LD, sitemap)
 ```
 
-- **Catálogo estático:** el build consulta Supabase una vez y escribe las 35 tarjetas en el HTML. Una visita normal no invoca Functions ni consulta la base de datos.
-- **Build bajo demanda:** al guardar un producto se pide un build (máximo uno cada 10 minutos; las fotos fuerzan uno). El build regenera tarjetas, imágenes locales, JSON-LD, sitemap y versión.
-- **Respaldo:** `scripts/build-store.mjs` copia la tienda actual y solo la regenera si Supabase responde. Si el catálogo remoto falla o está vacío, publica el HTML anterior.
-- **Sin polling:** no hay refrescos cada 60 s ni al volver a la pestaña. Las ofertas rotan con un temporizador que despierta a medianoche.
+- **Catálogo en vivo:** al cargar la página, `js/live-catalog.js` consulta `/api/public/catalog` y repinta tarjetas, precios, stock, agotados, colores, micrófono y ofertas flash con el mismo renderizador del build (`scripts/render-card.mjs`). La API responde con `Cache-Control: max-age=15` y el service worker usa network-first con `no-store`.
+- **Respaldo/SEO:** el build escribe las 38 tarjetas en el HTML, el JSON-LD y el sitemap. Si la API falla, el navegador conserva ese HTML intacto y nunca muestra una página en blanco.
+- **Build bajo demanda:** al guardar un producto se puede pedir un build de respaldo (máximo uno cada 10 minutos; las fotos fuerzan uno). El build regenera tarjetas, imágenes locales, JSON-LD, sitemap y versión. Ya no es obligatorio para ver cambios del admin.
 
 ### Estructura
 
@@ -74,6 +74,8 @@ Cambio guardado ──► API en vivo del panel
 ├── offline.html                # página sin conexión (autocontenida)
 ├── css/, js/                   # estilos y lógica de la tienda
 │   ├── app.js                  # carrito, ofertas, filtros, compartir
+│   ├── live-catalog.js         # lee /api/public/catalog al cargar (respaldo: HTML del build)
+│   ├── render-card.js          # renderizador de tarjetas generado desde scripts/render-card.mjs
 │   ├── analytics.js            # registro anónimo de visitas (sendBeacon)
 │   ├── status.js               # imagen vertical para el estado de WhatsApp
 │   ├── pwa.js                  # registro del SW y botón «Instalar app»
@@ -90,8 +92,8 @@ Cambio guardado ──► API en vivo del panel
 │   ├── migrations/             # esquema, RLS, vista pública y bucket
 │   └── seed.sql                # categorías y ajustes iniciales
 ├── scripts/
-│   ├── build-store.mjs         # build de la tienda + catálogo estático
-│   ├── seed-catalog.mjs        # migra los 35 productos actuales
+│   ├── build-store.mjs         # build de la tienda + catálogo estático (respaldo/SEO)
+│   ├── seed-catalog.mjs        # migra los 38 productos actuales
 │   ├── backup.mjs              # exporta tablas e imágenes
 │   ├── verify-catalog.mjs      # comprueba el catálogo publicado
 │   └── render-card.mjs         # renderer de tarjetas
@@ -274,7 +276,7 @@ Instala dependencias:
 bun install
 ```
 
-Migra los 35 productos actuales a Supabase (sube sus fotos incluidas):
+Migra los 38 productos actuales a Supabase (sube sus fotos incluidas):
 
 ```bash
 bun run seed
@@ -472,8 +474,8 @@ Límites de referencia (pueden cambiar):
 
 Medidas incluidas:
 
-- **Catálogo 100 % estático:** el visitante no invoca Functions ni consulta Supabase para ver productos.
-- **Sin polling:** se eliminó el refresco del catálogo cada 60 s y al volver a la pestaña.
+- **Catálogo en vivo con caché corta:** cada carga consulta `/api/public/catalog` (máximo 15 s de caché) en vez de invocar Supabase por producto. El HTML del build sigue siendo respaldo/SEO y el service worker usa network-first con `no-store`.
+- **Sin polling:** no hay refrescos cada 60 s ni al volver a la pestaña. Las ofertas rotan con un temporizador que despierta a medianoche y la tienda solo se actualiza al cargar o recargar.
 - **Consultas con columnas explícitas y límites:** nada de `select *` en el panel ni en el build.
 - **Índices** en categoría, precio, fecha, orden e imágenes.
 - **Estadísticas agregadas en Postgres:** `visitas_stats()` devuelve ~2 KB en vez de paginar hasta 60 000 filas.
@@ -521,10 +523,9 @@ Faltan variables en Netlify. Revisa `SUPABASE_URL`, `SUPABASE_SECRET_KEY` y `SES
 
 **La tienda no muestra los cambios**
 
-- El catálogo es estático: los cambios aparecen cuando termina el build de Netlify.
-- El panel refleja el cambio al instante; la tienda pública espera al despliegue.
-- Recarga con `Ctrl/Cmd + Shift + R`.
-- Comprueba `/api/health` y, si el build falló, revisa **Netlify → Deploys → Logs**.
+- El catálogo se lee en vivo con caché máxima de 15 s: espera unos segundos y recarga con `Ctrl/Cmd + Shift + R`.
+- El panel refleja el cambio al instante y la tienda lo toma de `/api/public/catalog`; no hace falta esperar a un redespliegue.
+- Comprueba `/api/health` y que `/api/public/catalog` devuelva el producto actualizado.
 
 **El build publica la tienda vieja**
 

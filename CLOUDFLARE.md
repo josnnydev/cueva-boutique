@@ -1,9 +1,12 @@
 # Publicar Cueva Boutique en Cloudflare Pages
 
 Migración a Cloudflare Pages manteniendo **Netlify como respaldo** hasta verificar
-todo en la URL nueva `*.pages.dev`. La tienda, el catálogo, las ofertas flash
-(`America/Santo_Domingo`), el panel, los pedidos por WhatsApp, Puntos Cueva,
-precios, productos, diseño y textos no cambian.
+todo en la URL nueva `*.pages.dev`. La tienda pública lee el catálogo en vivo
+desde `/api/public/catalog` al cargar (caché corta de 15 s), y el HTML generado
+en el build queda como respaldo/SEO. Así los cambios del admin (stock, precios,
+agotados, ofertas, colores y micrófono) se ven al recargar sin depender de un
+redespliegue. Las ofertas flash (`America/Santo_Domingo`), el panel, los pedidos
+por WhatsApp, Puntos Cueva, precios, productos, diseño y textos no cambian.
 
 ## Qué se añadió
 
@@ -26,8 +29,13 @@ precios, productos, diseño y textos no cambian.
   `/admin`, `/admin/*` y `/keepalive`, excluyendo `/admin/assets/*`.
 - `scripts/build-store.mjs`: copia `_headers`, `_redirects` y `_routes.json` a
   `dist/` cuando `CF_PAGES=1`.
-- `CLOUDFLARE_DEPLOY_HOOK`: deploy hook opcional para que el panel regenere la
-  tienda (tiene prioridad sobre `NETLIFY_BUILD_HOOK`).
+- `CLOUDFLARE_DEPLOY_HOOK`: deploy hook opcional para que el panel regenere el
+  HTML estático/SEO de respaldo (tiene prioridad sobre `NETLIFY_BUILD_HOOK`). Ya
+  no hace falta para que la tienda muestre los cambios del admin.
+- `js/live-catalog.js` y `js/render-card.js`: la tienda consulta
+  `/api/public/catalog` al cargar, vuelve a pintar tarjetas y filtros con el
+  mismo renderizador del build, y si la API falla conserva intacto el HTML
+  generado. El service worker usa network-first con `no-store` para el catálogo.
 
 `netlify.toml`, `netlify/functions/` y el resto de la configuración de Netlify
 se conservan intactos. No borres Netlify hasta completar la verificación.
@@ -90,7 +98,7 @@ Los cambios de variables solo aplican en el siguiente despliegue.
 | `SESSION_SECRET` | El mismo secreto largo de Netlify (≥32 caracteres) | **Secret** |
 | `ALLOWED_ORIGIN` | `https://cueva-boutique.pages.dev` (tu URL real, sin `/` final) | Texto |
 | `CONTEXT` | `production` | Texto |
-| `CLOUDFLARE_DEPLOY_HOOK` | URL del deploy hook (paso 5) | **Secret** |
+| `CLOUDFLARE_DEPLOY_HOOK` | URL del deploy hook (paso 5, opcional como respaldo) | **Secret** |
 | `TURNSTILE_SECRET_KEY` | Secret Key de Turnstile, si lo usas | **Secret** |
 | `VITE_TURNSTILE_SITE_KEY` | Site Key de Turnstile, si lo usas | Texto (build) |
 
@@ -128,7 +136,17 @@ Supabase en el build; sin ellas el build publica el respaldo estático local.
 
 ---
 
-## 5. Deploy hook para publicar cambios desde el panel
+## 5. Deploy hook opcional (respaldo de HTML/SEO)
+
+La tienda ya **no depende** del deploy hook para mostrar cambios: al cargar la
+página consulta `/api/public/catalog` (caché máxima de 15 s) y actualiza
+productos, precios, stock, agotados, colores, micrófono y ofertas flash. Si
+borras un producto, cambias un precio o lo marcas agotado en el admin, se ve al
+recargar la tienda sin redesplegar.
+
+El hook sigue siendo útil como respaldo para regenerar el HTML estático con
+JSON-LD, sitemap, imágenes locales y versión (SEO y modo offline). Para
+configurarlo:
 
 1. Termina el primer despliegue y comprueba que la URL `*.pages.dev` funciona.
 2. En el proyecto: **Settings → Builds & deployments → Deploy hooks**.
@@ -139,10 +157,10 @@ Supabase en el build; sin ellas el build publica el respaldo estático local.
 6. Vuelve a desplegar (por ejemplo, **Retry deployment** o un push) para que la
    Function reciba la variable.
 
-Desde ese momento, al guardar productos o pulsar **Ajustes → Publicar versión**
-en el panel, la API llamará al deploy hook de Cloudflare y regenerará el HTML
-estático, JSON-LD, sitemap, imágenes locales y versión. Sin el hook, la API y
-el panel siguen funcionando en vivo, pero el HTML estático no se regenera.
+Con el hook configurado, al guardar productos o pulsar **Ajustes → Publicar
+versión** en el panel, la API llama al deploy hook de Cloudflare y regenera el
+HTML estático. Sin el hook, la tienda, la API y el panel siguen funcionando en
+vivo; solo queda sin regenerar el HTML de respaldo/SEO hasta el siguiente push.
 
 El botón **Ajustes → Regenerar tienda ahora** llama a `POST /api/build` con
 `force: true`; el código ya prioriza `CLOUDFLARE_DEPLOY_HOOK` sobre
@@ -325,11 +343,10 @@ Comportamiento en la tienda y el panel:
   descripción actual de “3 colores”). Puedes ajustar su stock o variantes desde
   **Admin → Productos** en cualquier momento.
 
-> El HTML estático de la tienda se regenera cuando el panel guarda cambios o
-> cuando se marca un pedido entregado. `CLOUDFLARE_DEPLOY_HOOK` ya está
-> configurado y verificado en producción (ver paso 5), por lo que el stock
-> actualizado se publica automáticamente en la tienda; la API y el panel también
-> lo reflejan al instante.
+> La tienda consulta el catálogo en vivo al cargar, por lo que el stock,
+> precios, agotados, variantes y ofertas se ven al recargar sin esperar al
+> redespliegue. El HTML estático de respaldo/SEO se regenera con el deploy hook
+> opcional o con un push (ver paso 5).
 
 ---
 
@@ -355,7 +372,7 @@ curl -sS "$BASE/api/health"
 # configured: true, missing: [], turnstile según corresponda
 
 curl -sS -D - "$BASE/api/public/catalog" -o /dev/null
-# 200, ETag, Cache-Control público y Access-Control-Allow-Origin: *
+# 200, ETag, Cache-Control público con max-age=15 y Access-Control-Allow-Origin: *
 
 curl -sS -D - "$BASE/" -o /dev/null
 # CSP, X-Frame-Options, HSTS, Referrer-Policy, Cache-Control: max-age=0
@@ -396,8 +413,11 @@ curl -sS "$BASE/keepalive"
       acredita. Si el stock no alcanza al entregar, la API responde
       `STOCK_INSUFICIENTE` sin acreditar puntos ni cambiar el pedido. Usa un
       teléfono de prueba y limpia los datos de prueba al terminar.
+- [ ] Al cambiar un precio, stock o agotado desde el admin, al recargar la
+      tienda se ve el cambio sin redesplegar (caché máxima de 15 s). Si la API
+      falla, la página sigue mostrando el HTML de respaldo, nunca en blanco.
 - [ ] Guardar un producto actualiza la API en vivo; **Ajustes → Publicar
-      versión** dispara el deploy hook y termina con un build nuevo.
+      versión** dispara el deploy hook de respaldo y termina con un build nuevo.
 - [ ] Un pedido real de prueba por WhatsApp funciona desde móvil.
 - [ ] La PWA se instala, el service worker se actualiza y `/offline.html`
       funciona sin conexión.
@@ -433,8 +453,12 @@ curl -sS "$BASE/keepalive"
 - **El panel se ve en blanco en una ruta profunda:** comprueba que
   `functions/admin/[[path]].ts` está desplegado y que `_routes.json` no excluye
   la ruta; solo debe excluir `/admin/assets/*`.
-- **El panel no regenera la tienda:** falta `CLOUDFLARE_DEPLOY_HOOK` o no se
-  volvió a desplegar después de guardarlo.
+- **El panel no regenera el HTML estático:** falta `CLOUDFLARE_DEPLOY_HOOK` o no
+  se volvió a desplegar después de guardarlo. Los cambios del admin sí se ven
+  igualmente en la tienda porque el catálogo se lee en vivo.
+- **La tienda tarda unos segundos en mostrar un cambio:** la API del catálogo
+  tiene caché máxima de 15 s; recarga sin caché (`Ctrl/Cmd + Shift + R`). Si
+  persiste, comprueba `/api/public/catalog` y la consola del navegador.
 - **Error de captcha:** configura `VITE_TURNSTILE_SITE_KEY` y
   `TURNSTILE_SECRET_KEY` a la vez y agrega el hostname en Turnstile.
 - **Build con Bun falla:** usa el fallback de la sección 4.
@@ -476,10 +500,11 @@ Todo lo de abajo se puede hacer gratis en unos 10 minutos:
 
 ## 11. Estado de la verificación (23 de diciembre de 2026)
 
-- **Pruebas automáticas locales:** `bun test` (42 pruebas), `bun run typecheck`,
+- **Pruebas automáticas locales:** `bun test` (44 pruebas), `bun run typecheck`,
   `CF_PAGES=1 bun run build:cloudflare` y `bun run verify` en verde. Incluyen
   schemas de stock/colores/micrófono, items con variantes, render de controles,
-  agotado con stock 0, ofertas sin agotados y render de botones de categoría.
+  agotado con stock 0, ofertas sin agotados, render de botones de categoría y
+  mapeo del catálogo en vivo de la API.
 - **Filtros de categoría dinámicos:** `build-store.mjs` regenera los botones de
   `.filters` desde las categorías activas de Supabase (conserva el orden actual
   y añade las nuevas al final). Así `Perfumes` aparece en la tienda y
@@ -546,6 +571,20 @@ Todo lo de abajo se puede hacer gratis en unos 10 minutos:
   La API pública devuelve el producto con `stockQuantity: 12`, colores y
   micrófono, y 6 agotados. No se creó ningún pedido en producción durante esta
   comprobación.
+- **Catálogo en vivo en producción (23/12/2026, commit `51f41f7`):** la tienda
+  publicada carga `js/render-card.js` y `js/live-catalog.js`, consulta
+  `/api/public/catalog` al abrir y el service worker mantiene network-first con
+  `no-store`. `Cache-Control` público con `max-age=15`. Verificado en
+  `https://cueva-boutique.pages.dev` con navegador headless: `Lattafa Mashrabya
+  100 ml` muestra `Disponible: 1` y `$1,895`; 38 tarjetas, ofertas 3×15% +
+  3×10% sin agotados y filtro Perfumes. Prueba real sin redespliegue: se cambió
+  en Supabase `Cable KZ Type-C` de `$650`/stock `99` a `$651`/stock `0`; la API
+  lo reflejó en ~0,2 s y al recargar la tienda mostró `$651`, `stock 0`,
+  `Agotado` y lo sacó de ofertas en ~2,6 s totales, sin build nuevo (el
+  despliegue activo siguió siendo `62670137`, fuente `51f41f7`). Datos
+  restaurados a `$650`/stock `99` y tienda de vuelta a `Agregar`. Al bloquear
+  `/api/public/catalog`, la página conservó el HTML de respaldo con 38 tarjetas
+  y encabezado, sin errores de consola.
 - **Keepalive:** `GET /keepalive` en producción responde `{"ok":true,...}`; el
   Worker pasó las pruebas unitarias, `wrangler deploy --dry-run` y ya está
   desplegado en <https://cueva-keepalive.pjosnny.workers.dev> con cron
