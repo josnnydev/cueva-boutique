@@ -236,7 +236,7 @@ export const handler: Handler = async (event) => {
     // ------------------------------------------------------------------
     if (path === "/public/catalog" && method === "GET") {
       const catalog = await buildCatalog();
-      const etag = catalogEtag(catalog);
+      const etag = await catalogEtag(catalog);
       const headers = {
         ...publicCatalogHeaders(etag),
         "Access-Control-Allow-Origin": "*"
@@ -265,7 +265,7 @@ export const handler: Handler = async (event) => {
         return ok({ recorded: false });
       }
 
-      const ipHash = hashValue(requestIp(event));
+      const ipHash = await hashValue(requestIp(event));
       const userAgent = getHeader(event, "user-agent");
 
       // Bots y administradores se descartan antes de gastar cupo de la IP.
@@ -295,11 +295,12 @@ export const handler: Handler = async (event) => {
     // ------------------------------------------------------------------
     if (path === "/puntos/saldo" && method === "GET") {
       const telefono = telefonoPuntosSchema.parse(params.get("telefono") || "");
-      const ipHash = hashValue(requestIp(event));
+      const ipHash = await hashValue(requestIp(event));
+      const phoneHash = await hashValue(`tel:${telefono}`);
 
       const [ipLimit, phoneLimit] = await Promise.all([
         rateLimit("puntos-saldo-ip", ipHash, SALDO_PER_MINUTE),
-        rateLimit("puntos-saldo-tel", hashValue(`tel:${telefono}`), 15)
+        rateLimit("puntos-saldo-tel", phoneHash, 15)
       ]);
 
       if (!ipLimit.allowed || !phoneLimit.allowed) {
@@ -318,14 +319,15 @@ export const handler: Handler = async (event) => {
     if (path === "/puntos/pedido" && method === "POST") {
       assertMutationAllowed(event);
       const input = pedidoPuntosSchema.parse(parseBody(event));
-      const ipHash = hashValue(requestIp(event));
+      const ipHash = await hashValue(requestIp(event));
+      const phoneHash = await hashValue(`tel:${input.telefono}`);
 
       const [ipLimit, phoneLimit] = await Promise.all([
         rateLimit("puntos-pedido-ip", ipHash, PEDIDOS_PER_MINUTE),
         rateLimit(
           "puntos-pedido-tel",
-          hashValue(`tel:${input.telefono}`),
-          PEDIDOS_POR_TELEFONO,
+          phoneHash,
+          5,
           600
         )
       ]);
@@ -350,7 +352,7 @@ export const handler: Handler = async (event) => {
       assertMutationAllowed(event);
       const payload = parseBody(event);
       const input = loginSchema.parse(payload);
-      const ipHash = hashValue(requestIp(event));
+      const ipHash = await hashValue(requestIp(event));
 
       // Honeypot: misma respuesta que una contraseña incorrecta, sin intentar
       // autenticar. Así el bot no aprende que fue detectado.
@@ -427,7 +429,7 @@ export const handler: Handler = async (event) => {
         sessionVersion: Number(profile.session_version)
       };
 
-      const token = signSession({
+      const token = await signSession({
         sub: actor.id,
         email: actor.email,
         sv: actor.sessionVersion
@@ -501,7 +503,7 @@ export const handler: Handler = async (event) => {
         .update({ session_version: nextVersion })
         .eq("user_id", admin.id);
 
-      const token = signSession({
+      const token = await signSession({
         sub: admin.id,
         email: admin.email,
         sv: nextVersion

@@ -376,6 +376,9 @@ NETLIFY_BUILD_HOOK=...
 
 La guía detallada, con el orden exacto y solución de problemas, está en [`PUBLICAR.md`](PUBLICAR.md).
 
+**Alternativa Cloudflare Pages:** la migración a Cloudflare Pages (con Netlify
+como respaldo) está documentada paso a paso en [`CLOUDFLARE.md`](CLOUDFLARE.md).
+
 ---
 
 ## 7. Usar el panel

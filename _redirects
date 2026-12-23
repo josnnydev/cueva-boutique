@@ -1,0 +1,11 @@
+# Reglas de Cloudflare Pages (se copian a dist/ durante el build con CF_PAGES=1).
+#
+# - /api/* y /api: functions/api/[[path]].ts reenvía a la Function histórica.
+# - /admin y /admin/*: functions/admin/[[path]].ts sirve el shell de la SPA sin
+#   interceptar /admin/assets/* (excluido en _routes.json para servir estáticos
+#   con caché inmutable y no gastar invocaciones).
+#
+# Cloudflare redirige por defecto /offline.html a /offline (308) por su manejo
+# de URLs limpias. El service worker precachea /offline.html, así que se
+# reescribe internamente a /offline para responder 200 sin cambiar la URL.
+/offline.html /offline 200

@@ -20,3 +20,7 @@ cueva-boutique-web.zip
 
 # Skills instaladas automáticamente por herramientas
 .agents/
+
+# Cloudflare Wrangler (estado local de desarrollo)
+.wrangler/
+.dev.vars*

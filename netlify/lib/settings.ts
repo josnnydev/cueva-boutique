@@ -107,14 +107,17 @@ export async function triggerBuild(
     };
   }
 
-  if (!env.NETLIFY_BUILD_HOOK) {
+  const deployHook = env.CLOUDFLARE_DEPLOY_HOOK || env.NETLIFY_BUILD_HOOK;
+  if (!deployHook) {
     return {
       triggered: false,
-      reason: "Falta configurar NETLIFY_BUILD_HOOK en Netlify."
+      reason:
+        "Falta configurar CLOUDFLARE_DEPLOY_HOOK (o NETLIFY_BUILD_HOOK) en el hosting."
     };
   }
 
-  const response = await fetch(env.NETLIFY_BUILD_HOOK, {
+  const provider = env.CLOUDFLARE_DEPLOY_HOOK ? "Cloudflare Pages" : "Netlify";
+  const response = await fetch(deployHook, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ source: "cueva-cms", at: new Date().toISOString() }),
@@ -124,7 +127,7 @@ export async function triggerBuild(
   if (!response.ok) {
     return {
       triggered: false,
-      reason: `Netlify respondió ${response.status}. Revisa el build hook.`
+      reason: `${provider} respondió ${response.status}. Revisa el deploy hook.`
     };
   }
 
@@ -149,7 +152,7 @@ export async function triggerBuild(
     diff: { forced: Boolean(options.force) }
   });
 
-  return { triggered: true, reason: "Build iniciado en Netlify." };
+  return { triggered: true, reason: `Build iniciado en ${provider}.` };
 }
 
 export async function publishRelease(

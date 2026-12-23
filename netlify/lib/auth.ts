@@ -1,8 +1,8 @@
-import crypto from "node:crypto";
 import type { HandlerEvent } from "@netlify/functions";
 import { env } from "./env";
 import { getSupabase } from "./supabase";
 import { readCookie, verifySession, COOKIE_NAME } from "./session";
+import { bytesToHex, hmacSha256 } from "./crypto";
 
 export type AdminUser = {
   id: string;
@@ -11,20 +11,19 @@ export type AdminUser = {
   sessionVersion: number;
 };
 
-export function hashValue(value: string): string {
-  return crypto
-    .createHmac("sha256", env.SESSION_SECRET || "cueva-cms")
-    .update(value)
-    .digest("hex");
+export async function hashValue(value: string): Promise<string> {
+  return bytesToHex(
+    await hmacSha256(env.SESSION_SECRET || "cueva-cms", value)
+  );
 }
 
-export function emailHash(email: string): string {
+export async function emailHash(email: string): Promise<string> {
   return hashValue(email.trim().toLowerCase());
 }
 
 export async function getAdmin(event: HandlerEvent): Promise<AdminUser | null> {
   const token = readCookie(event, COOKIE_NAME);
-  const session = verifySession(token);
+  const session = await verifySession(token);
   if (!session) return null;
 
   const { data, error } = await getSupabase()
@@ -46,10 +45,11 @@ export async function getAdmin(event: HandlerEvent): Promise<AdminUser | null> {
 
 export async function tooManyAttempts(email: string, ipHash: string): Promise<boolean> {
   const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+  const hash = await emailHash(email);
   const { count, error } = await getSupabase()
     .from("login_attempts")
     .select("id", { count: "exact", head: true })
-    .eq("email_hash", emailHash(email))
+    .eq("email_hash", hash)
     .eq("ip_hash", ipHash)
     .eq("success", false)
     .gte("created_at", since);
@@ -64,9 +64,10 @@ export async function recordAttempt(
   success: boolean
 ): Promise<void> {
   const supabase = getSupabase();
+  const hash = await emailHash(email);
 
   await supabase.from("login_attempts").insert({
-    email_hash: emailHash(email),
+    email_hash: hash,
     ip_hash: ipHash,
     success
   });

@@ -19,6 +19,9 @@ const COPY_FILES = [
   "404.html"
 ];
 const COPY_DIRS = ["css", "js", "assets"];
+// Cloudflare Pages lee estos archivos desde el directorio de salida. Solo se
+// copian en su build (CF_PAGES=1) para no alterar el respaldo de Netlify.
+const CLOUDFLARE_PAGES_FILES = ["_headers", "_redirects", "_routes.json"];
 
 function log(message) {
   console.log(`[build-store] ${message}`);
@@ -67,6 +70,16 @@ async function copyBase() {
     if (existsSync(source)) {
       await fs.cp(source, path.join(dist, dir), { recursive: true });
     }
+  }
+
+  if (process.env.CF_PAGES === "1") {
+    for (const file of CLOUDFLARE_PAGES_FILES) {
+      const source = path.join(root, file);
+      if (existsSync(source)) {
+        await fs.copyFile(source, path.join(dist, file));
+      }
+    }
+    log("Archivos de Cloudflare Pages copiados a dist/.");
   }
 
   await fs.mkdir(imageDir, { recursive: true });

@@ -18,7 +18,7 @@ const ACTION_LABELS: Record<string, string> = {
   "order.cancel": "Pedido cancelado",
   "points.adjust": "Ajuste de puntos",
   "release.publish": "Versión publicada",
-  "build.trigger": "Build de Netlify",
+  "build.trigger": "Build de la tienda",
   "auth.login": "Inicio de sesión",
   "auth.logout": "Cierre de sesión",
   "auth.password": "Contraseña cambiada"

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "include": [
+    "/api",
+    "/api/*",
+    "/admin",
+    "/admin/*",
+    "/keepalive"
+  ],
+  "exclude": [
+    "/admin/assets/*"
+  ]
+}

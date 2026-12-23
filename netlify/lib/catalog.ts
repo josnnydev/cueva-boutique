@@ -1,5 +1,5 @@
-import crypto from "node:crypto";
 import { getSupabase, publicImageUrl } from "./supabase";
+import { sha1Hex } from "./crypto";
 
 export type CatalogProduct = {
   id: string;
@@ -204,14 +204,10 @@ export async function buildCatalog(): Promise<PublicCatalog> {
   };
 }
 
-export function catalogEtag(catalog: PublicCatalog): string {
+export async function catalogEtag(catalog: PublicCatalog): Promise<string> {
   // generatedAt cambia en cada petición: no debe alterar el ETag.
   const { generatedAt: _generatedAt, ...stable } = catalog;
-  return crypto
-    .createHash("sha1")
-    .update(JSON.stringify(stable))
-    .digest("hex")
-    .slice(0, 24);
+  return (await sha1Hex(JSON.stringify(stable))).slice(0, 24);
 }
 
 export function publicCatalogHeaders(etag: string): Record<string, string> {

@@ -56,10 +56,16 @@ export function getHeader(event: HandlerEvent, name: string): string {
   return "";
 }
 
+function decodeBase64(input: string): string {
+  const binary = atob(input);
+  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+
 export function parseBody(event: HandlerEvent): unknown {
   if (!event.body) return {};
   const raw = event.isBase64Encoded
-    ? Buffer.from(event.body, "base64").toString("utf8")
+    ? decodeBase64(event.body)
     : event.body;
   if (!raw.trim()) return {};
   return JSON.parse(raw);

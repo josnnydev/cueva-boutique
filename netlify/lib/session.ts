@@ -1,7 +1,13 @@
-import crypto from "node:crypto";
 import type { HandlerEvent } from "@netlify/functions";
 import { env } from "./env";
 import { getHeader } from "./http";
+import {
+  base64UrlToBytes,
+  bytesToBase64Url,
+  decodeUtf8,
+  encodeUtf8,
+  hmacSha256
+} from "./crypto";
 
 export const COOKIE_NAME = "cb_session";
 export const SESSION_SECONDS = 8 * 60 * 60;
@@ -14,51 +20,48 @@ export type SessionPayload = {
   exp: number;
 };
 
-function base64url(input: Buffer | string): string {
-  return Buffer.from(input)
-    .toString("base64")
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/g, "");
+async function signature(body: string): Promise<string> {
+  return bytesToBase64Url(await hmacSha256(env.SESSION_SECRET, body));
 }
 
-function fromBase64url(input: string): Buffer {
-  const normalized = input.replace(/-/g, "+").replace(/_/g, "/");
-  const padding = normalized.length % 4 === 0 ? "" : "=".repeat(4 - (normalized.length % 4));
-  return Buffer.from(normalized + padding, "base64");
-}
-
-function signature(body: string): string {
-  return base64url(
-    crypto.createHmac("sha256", env.SESSION_SECRET).update(body).digest()
-  );
-}
-
-export function signSession(payload: Omit<SessionPayload, "iat" | "exp">): string {
+export async function signSession(
+  payload: Omit<SessionPayload, "iat" | "exp">
+): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const full: SessionPayload = {
     ...payload,
     iat: now,
     exp: now + SESSION_SECONDS
   };
-  const body = base64url(JSON.stringify(full));
-  return `${body}.${signature(body)}`;
+  const body = bytesToBase64Url(encodeUtf8(JSON.stringify(full)));
+  return `${body}.${await signature(body)}`;
 }
 
-export function verifySession(token: string | undefined): SessionPayload | null {
+export async function verifySession(
+  token: string | undefined
+): Promise<SessionPayload | null> {
   if (!token) return null;
 
   const parts = token.split(".");
   if (parts.length !== 2) return null;
 
   const [body, provided] = parts;
-  const expected = signature(body);
-  const a = Buffer.from(provided);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  if (!body || !provided) return null;
+  const expected = await signature(body);
+  const a = encodeUtf8(provided);
+  const b = encodeUtf8(expected);
+  if (a.length !== b.length) return null;
+
+  let diff = 0;
+  for (let index = 0; index < a.length; index += 1) {
+    diff |= a[index] ^ b[index];
+  }
+  if (diff !== 0) return null;
 
   try {
-    const payload = JSON.parse(fromBase64url(body).toString("utf8")) as SessionPayload;
+    const payload = JSON.parse(
+      decodeUtf8(base64UrlToBytes(body))
+    ) as SessionPayload;
     if (!payload.sub || !payload.exp) return null;
     if (payload.exp <= Math.floor(Date.now() / 1000)) return null;
     return payload;

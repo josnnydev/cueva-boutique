@@ -1,0 +1,63 @@
+# Cabeceras para Cloudflare Pages (se copian a dist/ durante el build con CF_PAGES=1).
+# Las reglas se aplican en orden; para redefinir una cabecera ya añadida se usa
+# primero `! Nombre` y luego el nuevo valor. Las Functions (/api/*, /admin/*,
+# salvo /admin/assets/*, y /keepalive) añaden las mismas cabeceras en código
+# porque _headers no se aplica a sus respuestas.
+
+/*
+  Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none'; worker-src 'self'; manifest-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co; font-src 'self'; connect-src 'self' https://*.supabase.co https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; form-action 'self'; frame-ancestors 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), clipboard-write=(self)
+  X-Permitted-Cross-Domain-Policies: none
+
+# HTML de la tienda y raíz: siempre revalida.
+/
+  Cache-Control: public, max-age=0, must-revalidate
+
+/index.html
+  Cache-Control: public, max-age=0, must-revalidate
+
+# Recursos estáticos versionados (?v=) e imágenes.
+/css/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+
+/js/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+
+/assets/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+
+# Fuentes autoalojadas: nombre con versión, 1 año inmutable.
+/assets/fonts/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+# Panel: HTML de la SPA (nunca cachear).
+/admin/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+
+# Assets con hash de Vite dentro del panel (1 año inmutable).
+/admin/assets/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+# PWA: manifest, service worker y página offline.
+/manifest.webmanifest
+  Cache-Control: public, max-age=3600
+  Content-Type: application/manifest+json
+
+/sw.js
+  Cache-Control: public, max-age=0, must-revalidate
+  Service-Worker-Allowed: /
+
+/offline.html
+  Cache-Control: public, max-age=0, must-revalidate
+  X-Robots-Tag: noindex, nofollow
+
+/offline
+  Cache-Control: public, max-age=0, must-revalidate
+  X-Robots-Tag: noindex, nofollow
