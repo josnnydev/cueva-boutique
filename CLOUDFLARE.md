@@ -146,10 +146,11 @@ el panel siguen funcionando en vivo, pero el HTML estático no se regenera.
 
 El botón **Ajustes → Regenerar tienda ahora** llama a `POST /api/build` con
 `force: true`; el código ya prioriza `CLOUDFLARE_DEPLOY_HOOK` sobre
-`NETLIFY_BUILD_HOOK`. Se probó de extremo a extremo contra un servidor local
-simulado: el panel mostró “Build iniciado en Cloudflare Pages.” y el hook
-recibió el `POST`. Falta únicamente crear el hook real en Cloudflare y pegar la
-URL en `CLOUDFLARE_DEPLOY_HOOK` como se indica arriba.
+`NETLIFY_BUILD_HOOK`. **Ya está configurado y verificado en producción:** desde
+el admin se ejecutó `POST /api/build` con `force: true`, respondió
+`{"triggered":true,"reason":"Build iniciado en Cloudflare Pages."}` y Cloudflare
+Pages publicó un despliegue nuevo (cambió el sello `?v=...` del HTML estático)
+manteniendo la tienda operativa.
 
 ---
 
@@ -325,10 +326,10 @@ Comportamiento en la tienda y el panel:
   **Admin → Productos** en cualquier momento.
 
 > El HTML estático de la tienda se regenera cuando el panel guarda cambios o
-> cuando se marca un pedido entregado, siempre que `CLOUDFLARE_DEPLOY_HOOK` esté
-> configurado (ver paso 5). Mientras ese hook siga pendiente, la API y el panel
-> sí descuentan el stock en vivo, pero el HTML público solo reflejará el nuevo
-> stock en el siguiente despliegue.
+> cuando se marca un pedido entregado. `CLOUDFLARE_DEPLOY_HOOK` ya está
+> configurado y verificado en producción (ver paso 5), por lo que el stock
+> actualizado se publica automáticamente en la tienda; la API y el panel también
+> lo reflejan al instante.
 
 ---
 
@@ -545,18 +546,19 @@ Todo lo de abajo se puede hacer gratis en unos 10 minutos:
   Worker pasó las pruebas unitarias, `wrangler deploy --dry-run` y ya está
   desplegado en <https://cueva-keepalive.pjosnny.workers.dev> con cron
   `0 12 * * *` (respondió `{"ok":true,...,"status":200}`).
-- **Pendiente detectado en `ALLOWED_ORIGIN`:** la API de Pages todavía acepta
-  el origen `https://cueva-boutique.netlify.app` (responde 401, no 403), lo
-  que indica que `ALLOWED_ORIGIN` en Cloudflare apunta a Netlify. Cambiarlo a
-  `https://cueva-boutique.pages.dev` en **Variables and Secrets** y redesplegar.
-  La tienda ya funciona igual porque el código acepta el mismo host de la
-  petición, pero conviene dejar el valor correcto.
+- **Configuración manual de Cloudflare verificada (23/12/2026):**
+  - `ALLOWED_ORIGIN` ya es `https://cueva-boutique.pages.dev`: un `POST` con
+    `Origin: https://cueva-boutique.netlify.app` responde 403
+    `ORIGIN_NOT_ALLOWED`, mientras que con `Origin:
+    https://cueva-boutique.pages.dev` pasa la comprobación de origen (sin
+    `X-CB-Request` responde `CSRF_CHECK`, no `ORIGIN_NOT_ALLOWED`).
+  - `CLOUDFLARE_DEPLOY_HOOK` ya está configurado y funcionando: el disparo real
+    desde producción respondió `triggered: true` con
+    “Build iniciado en Cloudflare Pages.” y el despliegue nuevo quedó publicado
+    automáticamente.
 
-### Pendientes manuales del usuario
+### Único paso manual restante
 
-1. En Cloudflare, revisar que `ALLOWED_ORIGIN` sea
-   `https://cueva-boutique.pages.dev` (sin `/` final).
-2. Crear el deploy hook en Cloudflare y guardar su URL como
-   `CLOUDFLARE_DEPLOY_HOOK`; luego volver a desplegar.
-3. Cuando todo esté validado, decidir si se apaga Netlify; no borrar todavía
-   `netlify.toml` ni `netlify/functions/`.
+- Cuando lo consideres oportuno, decidir si se apaga Netlify. No borrar todavía
+  `netlify.toml` ni `netlify/functions/` si quieres conservar el respaldo y la
+  posibilidad de volver atrás.
