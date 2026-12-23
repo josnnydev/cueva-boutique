@@ -188,3 +188,12 @@ export function renderProductCard(product, index = 0) {
 export function renderProductGrid(products) {
   return products.map((product, index) => renderProductCard(product, index)).join("\n\n");
 }
+
+export function renderCategoryFilters(categories) {
+  return (Array.isArray(categories) ? categories : [])
+    .map(
+      (category) =>
+        `          <button class="filter" type="button" data-filter="${escapeHtml(category.slug)}" aria-pressed="false">${escapeHtml(category.name)}</button>`
+    )
+    .join("\n");
+}

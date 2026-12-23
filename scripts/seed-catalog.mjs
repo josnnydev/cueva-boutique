@@ -13,10 +13,11 @@ const CATEGORY_NAMES = {
   cables: "Cables",
   accesorios: "Accesorios",
   relojes: "Relojes",
-  lifestyle: "Lifestyle"
+  lifestyle: "Lifestyle",
+  perfumes: "Perfumes"
 };
 
-const CATEGORY_ORDER = ["audifonos", "cables", "accesorios", "relojes", "lifestyle"];
+const CATEGORY_ORDER = ["audifonos", "cables", "accesorios", "relojes", "lifestyle", "perfumes"];
 
 function decodeEntities(value) {
   return String(value || "")

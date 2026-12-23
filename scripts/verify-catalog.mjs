@@ -117,6 +117,13 @@ async function verifyRemote(base) {
         fail(`La tienda publicada no contiene el anchor ${product.anchor}.`);
       }
     }
+    for (const category of categories) {
+      if (!html.includes(`data-filter="${category.slug}"`)) {
+        fail(
+          `La tienda publicada no tiene botón de filtro para la categoría ${category.name} (${category.slug}).`
+        );
+      }
+    }
     if (html.includes("js/catalog.js")) {
       fail("La tienda publicada todavía carga js/catalog.js (se esperaba catálogo estático).");
     }
@@ -199,6 +206,15 @@ async function verifyLocalBuild() {
   note(
     `Build local: ${products.length} productos · versión ${versionMatch?.[1] || "desconocida"}.`
   );
+
+  const localCategories = new Set(
+    products.map((product) => product.categorySlug).filter(Boolean)
+  );
+  for (const slug of localCategories) {
+    if (!html.includes(`data-filter="${slug}"`)) {
+      fail(`Build local: falta el botón de filtro para la categoría ${slug}.`);
+    }
+  }
 
   for (const product of products) {
     if (!html.includes(`id="${product.anchor}"`)) {

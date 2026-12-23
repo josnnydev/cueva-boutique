@@ -476,10 +476,14 @@ Todo lo de abajo se puede hacer gratis en unos 10 minutos:
 
 ## 11. Estado de la verificación (23 de diciembre de 2026)
 
-- **Pruebas automáticas locales:** `bun test` (41 pruebas), `bun run typecheck`,
+- **Pruebas automáticas locales:** `bun test` (42 pruebas), `bun run typecheck`,
   `CF_PAGES=1 bun run build:cloudflare` y `bun run verify` en verde. Incluyen
   schemas de stock/colores/micrófono, items con variantes, render de controles,
-  agotado con stock 0 y ofertas sin agotados.
+  agotado con stock 0, ofertas sin agotados y render de botones de categoría.
+- **Filtros de categoría dinámicos:** `build-store.mjs` regenera los botones de
+  `.filters` desde las categorías activas de Supabase (conserva el orden actual
+  y añade las nuevas al final). Así `Perfumes` aparece en la tienda y
+  `verify-catalog.mjs` falla si falta el filtro de alguna categoría publicada.
 - **Variantes y stock en local (navegador + API + Supabase):** KZ ZSN Pro X
   muestra Oro/Azul/Negro, micrófono y stock 12; los botones `+`/`-` llegan
   hasta 12 y se deshabilitan; el carrito y WhatsApp muestran

@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createSupabaseClient } from "./supabase-client.mjs";
-import { renderProductGrid, formatMoney } from "./render-card.mjs";
+import { renderCategoryFilters, renderProductGrid, formatMoney } from "./render-card.mjs";
 
 const root = path.resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 const dist = path.join(root, "dist");
@@ -337,7 +337,7 @@ async function generateCatalog() {
 
   const supabase = createSupabaseClient(url, key);
 
-  const [productsResult, settingsResult, imagesResult] = await Promise.all([
+  const [productsResult, categoriesResult, settingsResult, imagesResult] = await Promise.all([
     supabase
       .from("products")
       .select(
@@ -346,6 +346,12 @@ async function generateCatalog() {
       .order("sort_order", { ascending: true })
       .order("name", { ascending: true })
       .limit(1000),
+    supabase
+      .from("categories")
+      .select("slug, name, sort_order")
+      .eq("is_active", true)
+      .order("sort_order", { ascending: true })
+      .limit(100),
     supabase
       .from("settings")
       .select("key,value")
@@ -361,6 +367,7 @@ async function generateCatalog() {
   ]);
 
   if (productsResult.error) throw productsResult.error;
+  if (categoriesResult.error) throw categoriesResult.error;
   if (settingsResult.error) throw settingsResult.error;
   if (imagesResult.error) throw imagesResult.error;
 
@@ -489,6 +496,70 @@ async function generateCatalog() {
     gridHtml +
     "\n        " +
     html.slice(gridClose);
+
+  // Regenera los botones de categorías desde Supabase. Así cualquier
+  // categoría nueva o renombrada (por ejemplo, Perfumes) aparece en los
+  // filtros sin tener que editar index.html a mano. Se conserva el orden
+  // actual de los botones y las categorías nuevas se añaden al final.
+  const filtersStartMarker =
+    '<div class="filters" role="group" aria-label="Filtrar productos">';
+  const filtersStart = html.indexOf(filtersStartMarker);
+  const filtersClose =
+    filtersStart === -1 ? -1 : html.indexOf("</div>", filtersStart);
+  if (filtersStart !== -1 && filtersClose !== -1) {
+    const currentButtons = html.slice(
+      filtersStart + filtersStartMarker.length,
+      filtersClose
+    );
+    const currentOrder = [];
+    const filterPattern = /data-filter="([^"]+)"/g;
+    let filterMatch;
+    while ((filterMatch = filterPattern.exec(currentButtons))) {
+      const slug = filterMatch[1];
+      if (slug !== "all" && !slug.startsWith("desc-") && !currentOrder.includes(slug)) {
+        currentOrder.push(slug);
+      }
+    }
+
+    const productCountByCategory = new Map();
+    for (const row of rows) {
+      const slug = row.category.slug;
+      productCountByCategory.set(slug, (productCountByCategory.get(slug) || 0) + 1);
+    }
+
+    const visibleCategories = (categoriesResult.data || []).filter(
+      (category) => (productCountByCategory.get(category.slug) || 0) > 0
+    );
+    const remaining = new Map(
+      visibleCategories.map((category) => [category.slug, category])
+    );
+    const orderedCategories = [];
+    for (const slug of currentOrder) {
+      const category = remaining.get(slug);
+      if (!category) continue;
+      orderedCategories.push(category);
+      remaining.delete(slug);
+    }
+    for (const category of visibleCategories) {
+      if (!remaining.has(category.slug)) continue;
+      orderedCategories.push(category);
+      remaining.delete(category.slug);
+    }
+
+    const categoryButtons = renderCategoryFilters(orderedCategories);
+    const filtersHtml = [
+      '          <button class="filter is-active" type="button" data-filter="all" aria-pressed="true">Todo</button>',
+      ...(categoryButtons ? [categoryButtons] : []),
+      `          <button class="filter filter--flash" type="button" data-filter="desc-${offers.highDiscount}" aria-pressed="false">−${offers.highDiscount}%</button>`,
+      `          <button class="filter filter--flash" type="button" data-filter="desc-${offers.lowDiscount}" aria-pressed="false">−${offers.lowDiscount}%</button>`
+    ].join("\n");
+    html =
+      html.slice(0, filtersStart + filtersStartMarker.length) +
+      "\n" +
+      filtersHtml +
+      "\n        " +
+      html.slice(filtersClose);
+  }
 
   const canonicalMatch = html.match(/<link rel="canonical" href="([^"]+)"/);
   const canonical = canonicalMatch?.[1] || "https://cueva-boutique.pages.dev/";

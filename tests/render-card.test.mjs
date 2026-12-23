@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatMoney, renderProductCard } from "../scripts/render-card.mjs";
+import { formatMoney, renderCategoryFilters, renderProductCard } from "../scripts/render-card.mjs";
 
 const base = {
   anchor: "product-kz-zs10-pro-x",
@@ -171,4 +171,20 @@ test("stock 0 se muestra agotado aunque is_active siga activo", () => {
   assert.ok(html.includes("Agotado"));
   assert.ok(!html.includes("data-add-to-cart"));
   assert.ok(!html.includes("data-product-options"));
+});
+
+test("renderCategoryFilters genera un botón por categoría y escapa el HTML", () => {
+  const html = renderCategoryFilters([
+    { slug: "audifonos", name: "Audífonos" },
+    { slug: "perfumes", name: "Perfumes" },
+    { slug: 'x" onclick="alert(1)', name: "A & B" }
+  ]);
+
+  assert.ok(html.includes('data-filter="audifonos"'));
+  assert.ok(html.includes(">Audífonos</button>"));
+  assert.ok(html.includes('data-filter="perfumes"'));
+  assert.ok(html.includes(">Perfumes</button>"));
+  assert.ok(html.includes('data-filter="x&quot; onclick=&quot;alert(1)"'));
+  assert.ok(html.includes(">A &amp; B</button>"));
+  assert.equal((html.match(/<button/g) || []).length, 3);
 });
