@@ -153,6 +153,30 @@ export const settingsSchema = z.object({
       seed: z.coerce.number().int().min(1).max(999999)
     })
     .partial()
+    .superRefine((value, ctx) => {
+      if (
+        value.count !== undefined &&
+        value.highCount !== undefined &&
+        value.highCount > value.count
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["highCount"],
+          message: "La cantidad con descuento alto no puede superar los productos por día."
+        });
+      }
+      if (
+        value.highDiscount !== undefined &&
+        value.lowDiscount !== undefined &&
+        value.highDiscount < value.lowDiscount
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["highDiscount"],
+          message: "El descuento alto no puede ser menor que el descuento bajo."
+        });
+      }
+    })
     .optional(),
   site: z
     .object({

@@ -37,6 +37,10 @@ test("GET /api/health responde con el sobre JSON y cabeceras de la API", async (
     response.headers.get("content-security-policy") || "",
     /frame-ancestors 'none'/
   );
+  assert.match(
+    response.headers.get("content-security-policy") || "",
+    /frame-src [^;]*https:\/\/www\.google\.com/
+  );
   assert.match(response.headers.get("strict-transport-security") || "", /max-age=31536000/);
 });
 
@@ -75,6 +79,23 @@ test("OPTIONS devuelve CORS para el origen permitido", async () => {
   );
   assert.equal(response.headers.get("access-control-max-age"), "86400");
   assert.equal(await response.text(), "");
+});
+
+test("OPTIONS acepta el mismo host aunque ALLOWED_ORIGIN apunte a otro dominio", async () => {
+  const response = await handleApiRequest({
+    request: request("/api/puntos/pedido", {
+      method: "OPTIONS",
+      headers: { Origin: "https://cueva.pages.dev" }
+    }),
+    env: { ...pagesEnv, ALLOWED_ORIGIN: "https://anterior.example" }
+  });
+
+  assert.equal(response.status, 204);
+  assert.equal(
+    response.headers.get("access-control-allow-origin"),
+    "https://cueva.pages.dev"
+  );
+  assert.equal(response.headers.get("access-control-allow-credentials"), "true");
 });
 
 test("las mutaciones exigen same-origin y X-CB-Request: 1", async () => {

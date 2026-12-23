@@ -147,6 +147,7 @@ export async function crearPedidoPuntos(input: PedidoPuntosInput) {
       compareAtPrice: product.compareAtPrice,
       baseDiscount: product.baseDiscount,
       offerEligible: product.offerEligible,
+      soldOut: product.soldOut,
       sortOrder: product.sortOrder,
       category: { sortOrder: product.category.sortOrder }
     })),

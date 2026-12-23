@@ -7,6 +7,7 @@ export type OfferProduct = {
   compareAtPrice: number | null;
   baseDiscount: number;
   offerEligible: boolean;
+  soldOut?: boolean;
   sortOrder: number;
   category: { sortOrder: number };
 };
@@ -167,11 +168,13 @@ export function elegirOfertasDelDia(
   const ordered = ordenarProductos(products);
   const eligible = ordered.filter(
     (product) =>
+      product.soldOut !== true &&
       !(
         product.compareAtPrice !== null &&
         product.compareAtPrice !== undefined &&
         number(product.baseDiscount) === 0
-      ) && product.offerEligible !== false
+      ) &&
+      product.offerEligible !== false
   );
 
   if (!eligible.length) return [];

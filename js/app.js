@@ -291,12 +291,23 @@
     return today.year + "-" + today.month + "-" + today.day;
   }
 
+  // República Dominicana usa UTC-4 todo el año (sin horario de verano):
+  // la medianoche del día siguiente en Santo Domingo son las 04:00 UTC.
+  function nextSantoDomingoMidnight(date) {
+    var today = santoDomingoDateParts(date);
+    return new Date(
+      Date.UTC(today.year, today.month - 1, today.day + 1, 4, 0, 0, 0)
+    );
+  }
+
   // Elige los productos del día. La ventana avanza 6 posiciones cada día,
   // así que dos días consecutivos nunca comparten productos.
   function picksForDay(date) {
     var eligible = productCards.filter(function (card) {
       return (
         !card.hasAttribute("data-permanent-offer") &&
+        !card.hasAttribute("data-sold-out") &&
+        !card.classList.contains("is-sold-out") &&
         card.getAttribute("data-offer-eligible") !== "false"
       );
     });
@@ -2015,12 +2026,7 @@
       applyDailyOffers();
     }
 
-    var end = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate() + 1,
-      0, 0, 0, 0
-    );
+    var end = nextSantoDomingoMidnight(now);
     var remaining = Math.max(0, end.getTime() - now.getTime());
 
     var hours = Math.floor(remaining / 3600000);

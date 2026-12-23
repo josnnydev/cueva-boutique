@@ -52,6 +52,55 @@ export type PublicCatalog = {
   generatedAt: string;
 };
 
+const DEFAULT_DAILY_OFFERS = {
+  enabled: true,
+  count: 6,
+  step: 0,
+  highDiscount: 15,
+  highCount: 3,
+  lowDiscount: 10,
+  startDate: "2026-10-31",
+  seed: 484
+};
+
+function sanitizeDailyOffers(
+  raw: Record<string, unknown>
+): Record<string, unknown> {
+  const offers: Record<string, unknown> = { ...DEFAULT_DAILY_OFFERS, ...raw };
+  const clampInt = (value: unknown, fallback: number, min: number, max: number) => {
+    const parsed = Math.round(Number(value));
+    if (!Number.isFinite(parsed)) return fallback;
+    return Math.min(max, Math.max(min, parsed));
+  };
+
+  offers.enabled = offers.enabled !== false;
+  offers.count = clampInt(offers.count, DEFAULT_DAILY_OFFERS.count, 1, 12);
+  offers.highCount = clampInt(
+    offers.highCount,
+    DEFAULT_DAILY_OFFERS.highCount,
+    0,
+    Number(offers.count)
+  );
+  offers.step = clampInt(offers.step, DEFAULT_DAILY_OFFERS.step, 0, 50);
+  offers.highDiscount = clampInt(
+    offers.highDiscount,
+    DEFAULT_DAILY_OFFERS.highDiscount,
+    0,
+    90
+  );
+  offers.lowDiscount = clampInt(
+    offers.lowDiscount,
+    DEFAULT_DAILY_OFFERS.lowDiscount,
+    0,
+    Number(offers.highDiscount)
+  );
+  offers.seed = clampInt(offers.seed, DEFAULT_DAILY_OFFERS.seed, 1, 999999);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(offers.startDate))) {
+    offers.startDate = DEFAULT_DAILY_OFFERS.startDate;
+  }
+  return offers;
+}
+
 function number(value: unknown, fallback = 0): number {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : fallback;
@@ -125,7 +174,9 @@ export async function buildCatalog(): Promise<PublicCatalog> {
 
   const store = settingObject(settingsResult.data, "store");
   const site = settingObject(settingsResult.data, "site");
-  const dailyOffers = settingObject(settingsResult.data, "daily_offers");
+  const dailyOffers = sanitizeDailyOffers(
+    settingObject(settingsResult.data, "daily_offers")
+  );
 
   const counts = new Map<string, number>();
   for (const row of productRows) {

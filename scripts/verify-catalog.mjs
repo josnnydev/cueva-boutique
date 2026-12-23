@@ -134,6 +134,39 @@ async function verifyLocalBuild() {
     fail("dist/admin/index.html no existe: el panel no se compiló.");
   }
 
+  // El priceRange del JSON-LD debe salir del catálogo real, no de un texto fijo.
+  const jsonLdMatch = html.match(
+    /<script type="application\/ld\+json">([\s\S]*?)<\/script>/
+  );
+  if (jsonLdMatch) {
+    try {
+      const data = JSON.parse(jsonLdMatch[1]);
+      const graph = data["@graph"] || [];
+      const store = graph.find((node) => node["@type"] === "ElectronicsStore");
+      const itemList = graph.find((node) => node["@type"] === "ItemList");
+      const prices = (itemList?.itemListElement || [])
+        .map((entry) => Number(entry.item?.offers?.price))
+        .filter((price) => Number.isFinite(price) && price > 0);
+      if (store && prices.length) {
+        const money = (value) =>
+          `$${new Intl.NumberFormat("es-DO", {
+            minimumFractionDigits: 0,
+            maximumFractionDigits: 2
+          }).format(value)}`;
+        const expected = `${money(Math.min(...prices))} - ${money(
+          Math.max(...prices)
+        )}`;
+        if (store.priceRange !== expected) {
+          fail(
+            `JSON-LD priceRange es "${store.priceRange}" y el catálogo calcula "${expected}".`
+          );
+        }
+      }
+    } catch (error) {
+      fail(`JSON-LD inválido en index.html: ${error.message}`);
+    }
+  }
+
   const versionMatch = html.match(/data-site-version>([^<]*)</);
   note(
     `Build local: ${products.length} productos · versión ${versionMatch?.[1] || "desconocida"}.`

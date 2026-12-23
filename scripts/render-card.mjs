@@ -76,7 +76,9 @@ export function renderProductCard(product, index = 0) {
     `data-category="${escapeHtml(product.categorySlug)}"`,
     ...(permanentOffer ? ["data-permanent-offer"] : []),
     `data-base-discount="${Number(product.baseDiscount || 0)}"`,
-    ...(product.offerEligible === false ? ['data-offer-eligible="false"'] : []),
+    ...(product.offerEligible === false || product.soldOut
+      ? ['data-offer-eligible="false"']
+      : []),
     ...(product.soldOut ? ["data-sold-out"] : [])
   ].join(" ");
 

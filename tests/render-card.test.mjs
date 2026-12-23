@@ -121,6 +121,7 @@ test("un producto agotado se muestra con cartel y sin botón de compra", () => {
   const html = renderProductCard({ ...base, soldOut: true });
 
   assert.ok(html.includes("data-sold-out"));
+  assert.ok(html.includes('data-offer-eligible="false"'));
   assert.ok(html.includes("is-sold-out"));
   assert.ok(html.includes("product-card__badge--soldout"));
   assert.ok(html.includes(">Agotado</button>"));

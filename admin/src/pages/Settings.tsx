@@ -341,7 +341,7 @@ export default function Settings() {
               <input
                 type="number"
                 min="0"
-                max="12"
+                max={offers.count}
                 value={offers.highCount}
                 onChange={(event) => updateOffers("highCount", Number(event.target.value))}
               />

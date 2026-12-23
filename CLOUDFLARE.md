@@ -144,6 +144,13 @@ en el panel, la API llamará al deploy hook de Cloudflare y regenerará el HTML
 estático, JSON-LD, sitemap, imágenes locales y versión. Sin el hook, la API y
 el panel siguen funcionando en vivo, pero el HTML estático no se regenera.
 
+El botón **Ajustes → Regenerar tienda ahora** llama a `POST /api/build` con
+`force: true`; el código ya prioriza `CLOUDFLARE_DEPLOY_HOOK` sobre
+`NETLIFY_BUILD_HOOK`. Se probó de extremo a extremo contra un servidor local
+simulado: el panel mostró “Build iniciado en Cloudflare Pages.” y el hook
+recibió el `POST`. Falta únicamente crear el hook real en Cloudflare y pegar la
+URL en `CLOUDFLARE_DEPLOY_HOOK` como se indica arriba.
+
 ---
 
 ## 6. Keepalive de Supabase en Cloudflare
@@ -151,44 +158,114 @@ el panel siguen funcionando en vivo, pero el HTML estático no se regenera.
 Cloudflare Pages no ejecuta tareas programadas. La Function de Netlify
 (`netlify/functions/keepalive.ts`) sigue existiendo como respaldo, pero tras
 apagar Netlify necesitas un ping diario para que el proyecto gratuito de
-Supabase no se pause. `GET https://TU-PROYECTO.pages.dev/keepalive` consulta
-Supabase y responde `{"ok":true}`.
+Supabase no se pause. `GET https://cueva-boutique.pages.dev/keepalive` consulta
+Supabase y responde `{"ok":true,...}` (también responde a `HEAD` y `POST`).
 
-Opción recomendada: un Worker pequeño con Cron Trigger en la misma cuenta.
+El Worker ya está en el repositorio, listo para desplegar gratis con el plan
+Free de Cloudflare Workers:
 
-`keepalive-worker/index.js`:
+- `keepalive-worker/index.js`: `scheduled` hace el ping diario a
+  `KEEPALIVE_URL` y `fetch` permite probarlo manualmente.
+- `keepalive-worker/wrangler.toml`: nombre `cueva-keepalive`, cron
+  `0 12 * * *` (todos los días a las 12:00 UTC = 8:00 a. m. en Santo Domingo)
+  y variable `KEEPALIVE_URL = "https://cueva-boutique.pages.dev/keepalive"`.
 
-```js
-export default {
-  async scheduled(_controller, _env, ctx) {
-    ctx.waitUntil(fetch("https://cueva-boutique.pages.dev/keepalive"));
-  }
-};
+### Desplegarlo (una sola vez)
+
+1. Inicia sesión en Cloudflare desde tu computadora:
+
+```bash
+npx wrangler login
 ```
 
-`keepalive-worker/wrangler.toml`:
+2. Despliega el Worker:
 
-```toml
-name = "cueva-keepalive"
-main = "index.js"
-compatibility_date = "2026-12-23"
-
-[triggers]
-crons = ["0 6 * * *"]
+```bash
+cd keepalive-worker
+npx wrangler deploy
 ```
 
-Despliega con `npx wrangler deploy` dentro de esa carpeta (o usa cualquier
-servicio de cron externo que haga `GET /keepalive` una vez al día). Comprueba
-manualmente `curl https://TU-PROYECTO.pages.dev/keepalive`.
+3. Comprueba que quedó activo:
+
+```bash
+curl -sS https://cueva-keepalive.TU-SUBDOMINIO.workers.dev
+# {"ok":true,"url":"https://cueva-boutique.pages.dev/keepalive","status":200}
+```
+
+4. En **Workers & Pages → cueva-keepalive → Settings → Triggers** verifica que
+   aparezca el cron `0 12 * * *`. En **Logs** puedes ver la ejecución diaria.
+
+También puedes crearlo desde el panel sin terminal: **Workers & Pages → Create
+→ Worker**, pega el contenido de `keepalive-worker/index.js`, y en **Settings →
+Triggers → Cron Triggers** agrega `0 12 * * *` y la variable
+`KEEPALIVE_URL`.
+
+> El Worker es gratis (el plan Free incluye Cron Triggers y 100 000
+> invocaciones al día; aquí solo se usa una vez al día). Si algún día cambias
+> de URL (`pages.dev` o dominio propio), actualiza `KEEPALIVE_URL` en
+> `keepalive-worker/wrangler.toml` y vuelve a ejecutar `npx wrangler deploy`.
+>
+> Alternativa sin Worker: cualquier cron externo gratis que haga
+> `GET https://TU-PROYECTO.pages.dev/keepalive` una vez al día.
 
 ---
 
-## 7. Verificación antes de apagar Netlify
+## 7. Ofertas flash, seguridad y SEO (correcciones aplicadas)
+
+### Ofertas flash
+
+- La configuración `daily_offers` de Supabase se corrigió al valor esperado:
+  `enabled: true`, `count: 6`, `highCount: 3`, `highDiscount: 15`,
+  `lowDiscount: 10`, `startDate: "2026-10-31"`, `seed: 484`, `step: 0`.
+  Antes tenía `highCount: 10` y `lowDiscount: 15`, por lo que no había tres
+  ofertas al 15% y tres al 10%.
+- `netlify/lib/validation.ts` ahora rechaza `highCount > count` o
+  `highDiscount < lowDiscount` desde el panel.
+- `netlify/lib/catalog.ts` y `scripts/build-store.mjs` sanean los valores antes
+  de usarlos, de modo que un registro corrupto no vuelva a romper la tienda.
+- Los productos agotados (`soldOut`) se excluyen siempre de las ofertas, tanto
+  en la tienda (`js/app.js`) como en el servidor que cobra el pedido
+  (`netlify/lib/puntos-calc.ts` y `netlify/lib/puntos.ts`). Las tarjetas
+  agotadas también llevan `data-offer-eligible="false"`.
+- El contador termina a medianoche de `America/Santo_Domingo` (04:00 UTC),
+  calculada de forma explícita en `js/app.js`, sin depender de la zona horaria
+  del navegador. La rotación diaria del servidor usa la misma zona.
+
+### JSON-LD, URLs y mapa
+
+- `scripts/build-store.mjs` calcula `priceRange` del JSON-LD desde el catálogo
+  real: `$250 - $3,500` (antes estaba fijo en `$250 - $2,750`). También marca
+  `OutOfStock` en los productos agotados y actualiza el `lastmod` del sitemap.
+- `index.html`, `robots.txt` y `sitemap.xml` ahora apuntan a
+  `https://cueva-boutique.pages.dev/`. Si alguna vez vuelves a Netlify o usas
+  un dominio propio, define `SITE_URL=https://tu-dominio` en las variables del
+  build: `build-store.mjs` reemplaza automáticamente las URLs canónicas,
+  Open Graph, JSON-LD, sitemap y robots.
+- La CSP incluye `https://www.google.com` y `https://maps.google.com` en
+  `frame-src` para que el mapa de contacto cargue. El cambio está en
+  `_headers`, `cloudflare/security.ts` y `netlify.toml`.
+- El CORS acepta el mismo host de la petición además de `ALLOWED_ORIGIN`,
+  evitando bloqueos si el sitio se abre desde el dominio `pages.dev` o un
+  preview. Las mutaciones siguen exigiendo `Origin` válido y
+  `X-CB-Request: 1`.
+
+### Migración `rate_limits`
+
+La migración de Supabase ya está aplicada: existen la tabla `public.rate_limits`
+y la función `consumir_rate_limit`. Se comprobó con una llamada real a la RPC
+(`allowed: true`, `remaining: 2`) y se limpió el registro de prueba. No hace
+falta ejecutar SQL adicional. Si en el futuro se crea otro proyecto Supabase,
+hay que ejecutar `supabase/migrations/20261110000200_seguridad.sql` y las
+migraciones de `puntos` antes de usar la API.
+
+---
+
+## 8. Verificación antes de apagar Netlify
 
 No borres `netlify.toml`, `netlify/` ni el sitio de Netlify hasta completar esta
 lista en la URL `*.pages.dev`.
 
-### 7.1 Automática
+### 8.1 Automática
 
 ```bash
 bun run verify -- https://cueva-boutique.pages.dev
@@ -196,7 +273,7 @@ bun run verify -- https://cueva-boutique.pages.dev
 
 Debe mostrar el catálogo completo, versión actual y `Todo correcto.`
 
-### 7.2 API y cabeceras
+### 8.2 API y cabeceras
 
 ```bash
 BASE=https://cueva-boutique.pages.dev
@@ -226,7 +303,7 @@ curl -sS "$BASE/keepalive"
 # {"ok":true,...}
 ```
 
-### 7.3 Flujo funcional
+### 8.3 Flujo funcional
 
 - [ ] La tienda muestra los productos, precios, textos, imágenes limpias y el
       pie con la versión actual.
@@ -244,7 +321,7 @@ curl -sS "$BASE/keepalive"
 - [ ] La PWA se instala, el service worker se actualiza y `/offline.html`
       funciona sin conexión.
 
-### 7.4 Comprobaciones de seguridad
+### 8.4 Comprobaciones de seguridad
 
 - [ ] `POST /api/...` sin cabecera `X-CB-Request: 1` devuelve 403 `CSRF_CHECK`.
 - [ ] Un `Origin` ajeno devuelve 403 `ORIGIN_NOT_ALLOWED`.
@@ -253,7 +330,7 @@ curl -sS "$BASE/keepalive"
 - [ ] `SUPABASE_SECRET_KEY`, `SESSION_SECRET` y `CLOUDFLARE_DEPLOY_HOOK` están
       como Secrets cifrados en Cloudflare.
 
-### 7.5 Después de verificar
+### 8.5 Después de verificar
 
 1. Opcional: conecta tu dominio propio en **Custom domains** y actualiza
    `ALLOWED_ORIGIN`, Turnstile, y las URLs canónicas/Open Graph/JSON-LD de
@@ -265,7 +342,7 @@ curl -sS "$BASE/keepalive"
 
 ---
 
-## 8. Solución rápida de problemas
+## 9. Solución rápida de problemas
 
 - **`configured: false` o faltan variables:** revisa los nombres exactos en
   **Variables and Secrets** y vuelve a desplegar; los cambios no aplican al
@@ -283,3 +360,62 @@ curl -sS "$BASE/keepalive"
 - **Sin conexión no aparece la página offline:** verifica que `/offline.html`
   responde 200 en Cloudflare y que `sw.js` se sirve con
   `Cache-Control: max-age=0, must-revalidate`.
+
+---
+
+## 10. Lista corta de revisión mensual (plan gratuito)
+
+Todo lo de abajo se puede hacer gratis en unos 10 minutos:
+
+- [ ] Abrir `https://cueva-boutique.pages.dev/` y confirmar que carga la tienda,
+      las ofertas flash y el contador; revisar que no haya productos agotados
+      entre las ofertas.
+- [ ] Abrir `https://cueva-boutique.pages.dev/admin/`, iniciar sesión y mirar
+      **Pedidos**, **Puntos** y **Actividad**. Cerrar sesión al terminar.
+- [ ] En **Cloudflare Dashboard → Workers & Pages → cueva-boutique**:
+      confirmar que el último despliegue fue correcto y que hay cuota gratis
+      disponible (Pages Free: 500 builds/mes; Functions: 100 000 invocaciones/día).
+- [ ] En **Workers & Pages → cueva-keepalive → Settings → Triggers**: confirmar
+      que el cron `0 12 * * *` sigue activo; abrir la URL
+      `https://cueva-keepalive.TU-SUBDOMINIO.workers.dev` y verificar
+      `{"ok":true}`.
+- [ ] En **Supabase → Project Settings → Usage**: confirmar que el proyecto no
+      está pausado y que el uso de base de datos/Storage está dentro del plan
+      gratuito. Abrir Supabase al menos una vez al mes (el Worker mantiene el
+      ping diario, pero revisar el uso evita sorpresas).
+- [ ] Hacer un pedido de prueba por WhatsApp desde el móvil y confirmar que
+      llega el mensaje con el producto y el total correctos (sin dejar datos de
+      prueba en el panel).
+- [ ] Revisar que **Cloudflare → Notifications** tenga avisos por correo de
+      fallos de despliegue o límites de uso.
+- [ ] Opcional: descargar un respaldo con `bun run backup` y guardarlo fuera del
+      proyecto.
+
+---
+
+## 11. Estado de la verificación (23 de diciembre de 2026)
+
+- **Pruebas automáticas locales:** `bun test` (33 pruebas), `bun run typecheck`,
+  `CF_PAGES=1 bun run build:cloudflare` y `bun run verify` en verde.
+- **Navegador headless contra el build local con Wrangler:** 38 productos,
+  6 agotados, 6 ofertas flash (3 al 15% y 3 al 10%, sin agotados), precios
+  tachados y finales correctos, contador a medianoche de Santo Domingo,
+  filtros 15%/10%, 3 Lattafa en Perfumes, enlaces de WhatsApp, carrito,
+  mapa de Google cargando dentro del iframe, PWA/offline/manifest y
+  `priceRange` `$250 - $3,500`. Sin errores de consola ni peticiones fallidas.
+- **Panel admin local:** login/logout, cookie `HttpOnly`/`Secure`/`SameSite=Lax`,
+  secciones Panel, Productos, Categorías, Pedidos, Puntos y Actividad, y
+  formulario de ofertas con `6/15/3/10/2026-10-31/484`.
+- **Deploy hook:** probado con un servidor simulado; prioridad de
+  `CLOUDFLARE_DEPLOY_HOOK` confirmada.
+- **Producción `pages.dev`:** ver resultados en la entrega final y repetir esta
+  lista tras cada cambio importante.
+
+### Pendientes manuales del usuario
+
+1. Crear el deploy hook en Cloudflare y guardar su URL como
+   `CLOUDFLARE_DEPLOY_HOOK`; luego volver a desplegar.
+2. Desplegar `keepalive-worker/` con `npx wrangler login` y
+   `npx wrangler deploy` (o crearlo desde el panel).
+3. Cuando todo esté validado, decidir si se apaga Netlify; no borrar todavía
+   `netlify.toml` ni `netlify/functions/`.

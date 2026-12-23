@@ -84,7 +84,7 @@ export function corsHeaders(event: HandlerEvent): Record<string, string> {
   if (!origin) return {};
 
   const allowed =
-    origin === env.ALLOWED_ORIGIN ||
+    isAllowedOrigin(event, origin) ||
     /^http:\/\/localhost:\d+$/.test(origin) ||
     /^http:\/\/127\.0\.0\.1:\d+$/.test(origin);
 
@@ -99,6 +99,25 @@ export function corsHeaders(event: HandlerEvent): Record<string, string> {
   };
 }
 
+function requestHost(event: HandlerEvent): string {
+  return (getHeader(event, "x-forwarded-host") || getHeader(event, "host"))
+    .split(",")[0]
+    .trim();
+}
+
+function isAllowedOrigin(event: HandlerEvent, origin: string): boolean {
+  const allowedOrigin = env.ALLOWED_ORIGIN.replace(/\/+$/, "");
+  if (allowedOrigin && origin.replace(/\/+$/, "") === allowedOrigin) return true;
+
+  try {
+    const originHost = new URL(origin).host;
+    const host = requestHost(event);
+    return Boolean(host && originHost === host);
+  } catch {
+    return false;
+  }
+}
+
 export function isMutation(method: string): boolean {
   return ["POST", "PATCH", "PUT", "DELETE"].includes(method.toUpperCase());
 }
@@ -106,19 +125,6 @@ export function isMutation(method: string): boolean {
 export function sameOrigin(event: HandlerEvent): boolean {
   const origin = getHeader(event, "origin");
   if (!origin) return true; // Same-origin fetch puede no enviar Origin en GET.
-  if (env.ALLOWED_ORIGIN && origin === env.ALLOWED_ORIGIN.replace(/\/+$/, "")) return true;
-  if (/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin)) return true;
-
-  // Dominios propios, alias de Netlify y deploy previews: el Origin debe
-  // coincidir con el host real de la petición.
-  try {
-    const originHost = new URL(origin).host;
-    const requestHost =
-      getHeader(event, "x-forwarded-host") || getHeader(event, "host");
-    if (requestHost && originHost === requestHost.split(",")[0].trim()) return true;
-  } catch {
-    // Origin inválido.
-  }
-
-  return false;
+  if (isAllowedOrigin(event, origin)) return true;
+  return /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin);
 }

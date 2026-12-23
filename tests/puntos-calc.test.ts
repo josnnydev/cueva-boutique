@@ -8,6 +8,7 @@ import {
   precioConDescuento,
   type OfferProduct
 } from "../netlify/lib/puntos-calc";
+import { settingsSchema } from "../netlify/lib/validation";
 
 const producto = (
   id: string,
@@ -111,6 +112,7 @@ test("elegirOfertasDelDia excluye agotados y ofertas permanentes", () => {
     producto("elegible-1"),
     producto("elegible-2"),
     producto("agotado", { offerEligible: false }),
+    producto("sin-stock", { soldOut: true }),
     producto("permanente", { compareAtPrice: 1500, baseDiscount: 0 }),
     producto("descuento-propio", { compareAtPrice: 1500, baseDiscount: 20 })
   ];
@@ -132,9 +134,64 @@ test("elegirOfertasDelDia excluye agotados y ofertas permanentes", () => {
   const ids = picks.map((pick) => pick.id);
 
   assert.ok(!ids.includes("agotado"));
+  assert.ok(!ids.includes("sin-stock"));
   assert.ok(!ids.includes("permanente"));
   assert.ok(ids.includes("descuento-propio"));
   assert.ok(picks.length <= 3);
+});
+
+test("la rotación cambia a medianoche de Santo Domingo (04:00 UTC)", () => {
+  const products = Array.from({ length: 20 }, (_, index) =>
+    producto(`producto-${index}`, { sortOrder: index })
+  );
+  const settings = {
+    enabled: true,
+    count: 6,
+    highCount: 3,
+    highDiscount: 15,
+    lowDiscount: 10,
+    startDate: "2026-10-31",
+    seed: 484
+  };
+
+  const beforeMidnightRd = new Date("2026-12-23T03:59:59Z");
+  const afterMidnightRd = new Date("2026-12-23T04:00:00Z");
+  const beforeUtcMidnight = new Date("2026-12-23T00:00:00Z");
+
+  assert.deepEqual(
+    elegirOfertasDelDia(products, settings, beforeMidnightRd),
+    elegirOfertasDelDia(products, settings, beforeUtcMidnight)
+  );
+  assert.notDeepEqual(
+    elegirOfertasDelDia(products, settings, beforeMidnightRd),
+    elegirOfertasDelDia(products, settings, afterMidnightRd)
+  );
+});
+
+test("settingsSchema rechaza ofertas diarias incoherentes", () => {
+  const valid = settingsSchema.safeParse({
+    dailyOffers: {
+      enabled: true,
+      count: 6,
+      step: 0,
+      highDiscount: 15,
+      highCount: 3,
+      lowDiscount: 10,
+      startDate: "2026-10-31",
+      seed: 484
+    }
+  });
+  assert.equal(valid.success, true);
+
+  const tooManyHigh = settingsSchema.safeParse({
+    dailyOffers: { count: 6, highCount: 10 }
+  });
+  assert.equal(tooManyHigh.success, false);
+
+  const inverted = settingsSchema.safeParse({
+    dailyOffers: { highDiscount: 10, lowDiscount: 15 }
+  });
+  assert.equal(inverted.success, false);
 });
 
 test("elegirOfertasDelDia se apaga con enabled:false", () => {

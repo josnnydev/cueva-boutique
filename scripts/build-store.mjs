@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createSupabaseClient } from "./supabase-client.mjs";
-import { renderProductGrid } from "./render-card.mjs";
+import { renderProductGrid, formatMoney } from "./render-card.mjs";
 
 const root = path.resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 const dist = path.join(root, "dist");
@@ -22,6 +22,63 @@ const COPY_DIRS = ["css", "js", "assets"];
 // Cloudflare Pages lee estos archivos desde el directorio de salida. Solo se
 // copian en su build (CF_PAGES=1) para no alterar el respaldo de Netlify.
 const CLOUDFLARE_PAGES_FILES = ["_headers", "_redirects", "_routes.json"];
+
+// Valores por defecto del CMS (coinciden con config/seed y con la tienda).
+const DEFAULT_DAILY_OFFERS = {
+  enabled: true,
+  count: 6,
+  step: 0,
+  highDiscount: 15,
+  highCount: 3,
+  lowDiscount: 10,
+  startDate: "2026-10-31",
+  seed: 484
+};
+
+// Dominio público opcional (por ejemplo, el dominio propio en el futuro).
+// Si no se define, se conserva el dominio que ya trae index.html.
+const PUBLIC_SITE_URL = String(process.env.SITE_URL || process.env.PUBLIC_SITE_URL || "")
+  .trim()
+  .replace(/\/+$/, "");
+const SITE_URL_ALIASES = [
+  "https://cueva-boutique.netlify.app",
+  "https://cueva-boutique.pages.dev"
+];
+
+function sanitizeDailyOffers(raw) {
+  const offers = { ...DEFAULT_DAILY_OFFERS, ...(raw || {}) };
+  const clampInt = (value, fallback, min, max) => {
+    const parsed = Math.round(Number(value));
+    if (!Number.isFinite(parsed)) return fallback;
+    return Math.min(max, Math.max(min, parsed));
+  };
+
+  offers.enabled = offers.enabled !== false;
+  offers.count = clampInt(offers.count, DEFAULT_DAILY_OFFERS.count, 1, 12);
+  offers.highCount = clampInt(offers.highCount, DEFAULT_DAILY_OFFERS.highCount, 0, offers.count);
+  offers.step = clampInt(offers.step, DEFAULT_DAILY_OFFERS.step, 0, 50);
+  offers.highDiscount = clampInt(offers.highDiscount, DEFAULT_DAILY_OFFERS.highDiscount, 0, 90);
+  offers.lowDiscount = clampInt(
+    offers.lowDiscount,
+    DEFAULT_DAILY_OFFERS.lowDiscount,
+    0,
+    offers.highDiscount
+  );
+  offers.seed = clampInt(offers.seed, DEFAULT_DAILY_OFFERS.seed, 1, 999999);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(offers.startDate))) {
+    offers.startDate = DEFAULT_DAILY_OFFERS.startDate;
+  }
+  return offers;
+}
+
+function applySiteUrl(text) {
+  if (!PUBLIC_SITE_URL) return text;
+  let result = text;
+  for (const alias of SITE_URL_ALIASES) {
+    result = result.split(alias).join(PUBLIC_SITE_URL);
+  }
+  return result;
+}
 
 function log(message) {
   console.log(`[build-store] ${message}`);
@@ -195,6 +252,20 @@ function updateJsonLd(html, products, canonical) {
     const itemList = (data["@graph"] || []).find((node) => node["@type"] === "ItemList");
     if (!itemList) return html;
 
+    const storeNode = (data["@graph"] || []).find(
+      (node) => node["@type"] === "ElectronicsStore"
+    );
+    const prices = products
+      .map((product) => Number(product.price))
+      .filter((price) => Number.isFinite(price) && price > 0);
+    if (storeNode && prices.length) {
+      const symbol = products.find((product) => product.currencySymbol)?.currencySymbol || "$";
+      storeNode.priceRange = `${formatMoney(Math.min(...prices), symbol)} - ${formatMoney(
+        Math.max(...prices),
+        symbol
+      )}`;
+    }
+
     itemList.numberOfItems = products.length;
     itemList.itemListElement = products.map((product, index) => {
       const gallery = (
@@ -223,7 +294,9 @@ function updateJsonLd(html, products, canonical) {
             "@type": "Offer",
             price: Number(product.price),
             priceCurrency: product.currency || "DOP",
-            availability: "https://schema.org/InStock",
+            availability: product.soldOut
+              ? "https://schema.org/OutOfStock"
+              : "https://schema.org/InStock",
             url: new URL(`#${product.anchor}`, canonical).href
           }
         }
@@ -302,7 +375,9 @@ async function generateCatalog() {
   const offersRow = (settingsResult.data || []).find((row) => row.key === "daily_offers");
   const store = (storeRow?.value || {});
   const site = (siteRow?.value || {});
-  const offers = (offersRow?.value || {});
+  const rawOffers =
+    offersRow?.value && typeof offersRow.value === "object" ? offersRow.value : {};
+  const offers = sanitizeDailyOffers(rawOffers);
   const currencySymbol = store.currencySymbol || "$";
 
   const products = await mapLimit(rows, 8, async (row) => {
@@ -372,7 +447,7 @@ async function generateCatalog() {
   });
 
   const indexPath = path.join(dist, "index.html");
-  let html = await fs.readFile(indexPath, "utf8");
+  let html = applySiteUrl(await fs.readFile(indexPath, "utf8"));
 
   const marker = '<div class="product-grid" id="product-grid">';
   const start = html.indexOf(marker);
@@ -394,7 +469,7 @@ async function generateCatalog() {
     html.slice(gridClose);
 
   const canonicalMatch = html.match(/<link rel="canonical" href="([^"]+)"/);
-  const canonical = canonicalMatch?.[1] || "https://cueva-boutique.netlify.app/";
+  const canonical = canonicalMatch?.[1] || "https://cueva-boutique.pages.dev/";
   html = updateJsonLd(html, products, canonical);
 
   const version = String(site.version || "1.5.0");
@@ -417,12 +492,18 @@ async function generateCatalog() {
   const today = new Date().toISOString().slice(0, 10);
   const sitemapPath = path.join(dist, "sitemap.xml");
   if (existsSync(sitemapPath)) {
-    const sitemap = await fs.readFile(sitemapPath, "utf8");
+    const sitemap = applySiteUrl(await fs.readFile(sitemapPath, "utf8"));
     await fs.writeFile(
       sitemapPath,
       sitemap.replace(/<lastmod>[^<]*<\/lastmod>/, `<lastmod>${today}</lastmod>`),
       "utf8"
     );
+  }
+
+  const robotsPath = path.join(dist, "robots.txt");
+  if (existsSync(robotsPath)) {
+    const robots = applySiteUrl(await fs.readFile(robotsPath, "utf8"));
+    await fs.writeFile(robotsPath, robots, "utf8");
   }
 
   log(`Catálogo generado: ${products.length} productos · versión ${version}.`);
