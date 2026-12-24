@@ -530,7 +530,7 @@ Todo lo de abajo se puede hacer gratis en unos 10 minutos:
 
 ---
 
-## 12. Estado de la verificación (23 de diciembre de 2026)
+## 12. Estado de la verificación (24 de diciembre de 2026)
 
 - **Pruebas automáticas locales:** `bun test` (44 pruebas), `bun run typecheck`
   y `CF_PAGES=1 bun run build` en verde. Incluyen schemas de stock, colores y
@@ -609,3 +609,16 @@ Todo lo de abajo se puede hacer gratis en unos 10 minutos:
   hosting anterior. No se borró nada de Supabase ni se alteraron precios,
   productos o datos reales; solo se crearon y limpiaron registros temporales de
   prueba.
+- **Verificación posterior a la limpieza (24/12/2026, commit `607262d`):**
+  `bun run verify -- https://cueva-boutique.pages.dev` confirmó 43 productos,
+  7 categorías y 86 URLs de imagen. `/api/public/catalog` respondió con
+  `Cache-Control: public, max-age=15, stale-while-revalidate=15` y sin cabeceras
+  del hosting anterior; `/api/health` → `configured: true`; `/keepalive` y el
+  Worker → `ok: true`; `/admin/` → `Cache-Control: no-store` y
+  `X-Robots-Tag: noindex, nofollow`. Se repitió un CRUD temporal por API
+  (crear con stock 5, colores Rojo/Azul y micrófono; editar a `$1,450`, stock 7,
+  colores Rojo/Azul/Verde y sin micrófono; verlo en el catálogo público y
+  eliminarlo), quedando de nuevo 43 productos. Se disparó el deploy hook con
+  `POST /api/build` (`force: true`) y respondió `Build iniciado en Cloudflare
+  Pages.`; el logout devolvió la cookie con `Max-Age=0`. Los registros
+  temporales de producto y auditoría se eliminaron y no se tocaron datos reales.
