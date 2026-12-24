@@ -23,6 +23,17 @@ export function formatMoney(value, symbol = "$") {
   return `${symbol}${formatted}`;
 }
 
+export function stockLabel(stockQuantity, soldOut = false) {
+  if (soldOut) return "Agotado";
+  const stock = Math.max(0, Math.floor(Number(stockQuantity)));
+  if (!Number.isFinite(stock) || stock >= 6) {
+    // 99 es el stock de relleno del panel: se muestra solo "Disponible".
+    return "Disponible";
+  }
+  if (stock <= 0) return "Agotado";
+  return `Quedan ${stock}`;
+}
+
 export function renderProductCard(product, index = 0) {
   const isFirstProduct = index === 0;
   const anchor = product.anchor || `product-${product.slug}`;
@@ -41,6 +52,7 @@ export function renderProductCard(product, index = 0) {
       ? 99
       : Math.max(0, Math.floor(Number(product.stockQuantity) || 0));
   const soldOut = Boolean(product.soldOut) || stockQuantity <= 0;
+  const availabilityLabel = stockLabel(stockQuantity, soldOut);
   const colors = (Array.isArray(product.colors) ? product.colors : [])
     .map((color) => String(color || "").trim())
     .filter(Boolean);
@@ -150,7 +162,7 @@ export function renderProductCard(product, index = 0) {
                     <span data-card-qty-value aria-live="polite">1</span>
                     <button type="button" data-card-qty-inc aria-label="Agregar una unidad de ${escapeHtml(product.name)}"${stockQuantity <= 1 ? " disabled" : ""}>+</button>
                   </div>
-                  <small class="product-card__stock" data-card-stock>Disponible: ${stockQuantity}</small>
+                  <small class="product-card__stock" data-card-stock>${escapeHtml(availabilityLabel)}</small>
                 </div>
               </div>`;
 
@@ -170,10 +182,10 @@ export function renderProductCard(product, index = 0) {
                 <span class="price-old" data-price-old${oldPrice ? "" : " hidden"}>${oldPrice ? formatMoney(oldPrice, product.currencySymbol || "$") : ""}</span>
               </div>
               ${options}
-              <div class="product-card__actions">
+              <div class="product-card__actions${soldOut ? " product-card__actions--single" : ""}">
                 ${
                   soldOut
-                    ? `<button class="btn btn--soldout product-card__cart" type="button" disabled aria-label="${escapeHtml(product.name)} agotado">${CART_ICON}Agotado</button>`
+                    ? ""
                     : `<button class="btn btn--cart product-card__cart" type="button" data-add-to-cart aria-label="Agregar ${escapeHtml(product.name)} al carrito">${CART_ICON}Agregar</button>`
                 }
                 <button class="btn btn--share product-card__share" type="button" data-share-product aria-label="Compartir ${escapeHtml(product.name)}">
@@ -217,10 +229,10 @@ export function mapCatalogProduct(product, site = {}) {
       height: image.height || 480
     }));
   const primary = images[0];
-  const stockQuantity = Math.max(
-    0,
-    Math.floor(Number(source.stockQuantity ?? 0))
-  );
+  const stockQuantity =
+    source.stockQuantity === undefined || source.stockQuantity === null
+      ? 99
+      : Math.max(0, Math.floor(Number(source.stockQuantity) || 0));
   const colors = Array.isArray(source.colors)
     ? source.colors
         .map((color) => String(color || "").trim())

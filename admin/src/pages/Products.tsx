@@ -241,6 +241,9 @@ export default function Products() {
                     </td>
                     <td>
                       <strong>{product.stockQuantity}</strong>
+                      {product.stockQuantity === 99 && (
+                        <small className="text-warn">Stock de relleno: confirma el real</small>
+                      )}
                       {(product.colors?.length > 0 || product.microphoneOption) && (
                         <small>
                           {[

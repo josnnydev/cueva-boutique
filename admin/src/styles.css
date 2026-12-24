@@ -1747,3 +1747,50 @@ img {
     grid-template-columns: 1fr;
   }
 }
+
+/* Aviso de stock de relleno y editores de envíos/testimonios */
+.alert--warn {
+  border-color: rgba(212, 175, 55, 0.45);
+  background: rgba(212, 175, 55, 0.1);
+  color: var(--gold-light);
+  line-height: 1.55;
+}
+
+.alert--warn strong {
+  color: var(--text);
+}
+
+.settings-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px minmax(0, 1fr) auto;
+  gap: 0.55rem;
+  align-items: end;
+  margin-bottom: 0.7rem;
+}
+
+.settings-row .btn {
+  min-height: 38px;
+}
+
+.settings-card--wide {
+  grid-column: 1 / -1;
+}
+
+.testimonial-edit {
+  position: relative;
+  margin-bottom: 0.8rem;
+  padding: 0.85rem;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.testimonial-edit .btn {
+  margin-top: 0.6rem;
+}
+
+@media (max-width: 760px) {
+  .settings-row {
+    grid-template-columns: 1fr;
+  }
+}

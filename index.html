@@ -853,7 +853,15 @@
           "name": "¿Hacen envíos a todo el país?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Sí. Hacemos envíos a todo el país. Coordinamos la entrega por WhatsApp y el pago es contra entrega."
+            "text": "Sí. Hacemos envíos a todo el país. El costo de envío se confirma según tu zona y coordinamos la entrega por WhatsApp."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "¿Qué hago si mi producto llega dañado o no funciona?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Escríbenos por WhatsApp dentro del plazo indicado en la sección de garantía, con fotos o un video del problema. Revisamos el caso y coordinamos contigo el cambio o la solución."
           }
         },
         {
@@ -915,6 +923,7 @@
           <li><a href="#tienda">Tienda</a></li>
           <li><a href="#ofertas" class="nav-list__flash"><span aria-hidden="true">✦</span> Ofertas flash</a></li>
           <li><a href="#puntos">Mis puntos</a></li>
+          <li><a href="#envios">Envíos</a></li>
           <li><a href="#nosotros">Nosotros</a></li>
           <li><a href="#faq">Preguntas</a></li>
           <li><a href="#contacto">Contacto</a></li>
@@ -1075,6 +1084,26 @@
             <h2 id="tienda-title">Tecnología que se escucha, <em>estilo que se ve</em></h2>
           </div>
           <p class="section-head__copy">Selección de audio, cables y relojes pensada para durar. Elige tu favorito, pídelo por WhatsApp y coordinamos el resto.</p>
+        </div>
+
+        <div class="catalog-tools">
+          <label class="catalog-search">
+            <span class="sr-only">Buscar productos por nombre</span>
+            <input type="search" placeholder="Buscar por nombre: Castor, Lattafa…" data-catalog-search autocomplete="off" enterkeyhint="search" aria-label="Buscar productos por nombre">
+          </label>
+          <label class="catalog-available">
+            <input type="checkbox" data-filter-available>
+            <span>Solo disponibles</span>
+          </label>
+        </div>
+
+        <div class="price-filters" role="group" aria-label="Filtrar por rango de precio">
+          <span class="price-filters__label">Precio</span>
+          <button class="filter is-active" type="button" data-price-filter="all" aria-pressed="true">Todos</button>
+          <button class="filter" type="button" data-price-filter="lt500" aria-pressed="false">Menos de RD$500</button>
+          <button class="filter" type="button" data-price-filter="500-1000" aria-pressed="false">RD$500–1,000</button>
+          <button class="filter" type="button" data-price-filter="1000-1500" aria-pressed="false">RD$1,000–1,500</button>
+          <button class="filter" type="button" data-price-filter="gt1500" aria-pressed="false">Más de RD$1,500</button>
         </div>
 
         <div class="filters" role="group" aria-label="Filtrar productos">
@@ -2102,6 +2131,75 @@
       </div>
     </section>
 
+    <!-- Envíos y entregas -->
+    <section class="info-section section" id="envios" aria-labelledby="envios-title">
+      <div class="container info-section__grid">
+        <div class="info-section__intro">
+          <p class="eyebrow"><span class="eyebrow__line" aria-hidden="true"></span>Envíos y entregas</p>
+          <h2 id="envios-title">Llegamos a <em>todo el país</em></h2>
+          <p>Coordinamos tu entrega por WhatsApp. <strong>El costo de envío se confirma según tu zona.</strong></p>
+          <p class="info-section__note">Los montos y tiempos mostrados son valores de ejemplo hasta que se confirmen contigo. Si el costo aparece como «desde RD$___», lo confirmamos al recibir tu pedido.</p>
+          <a class="btn btn--ghost" href="#" data-wa-general>Confirmar mi envío</a>
+        </div>
+        <div class="info-section__card">
+          <div class="shipping-table-wrap">
+            <table class="shipping-table">
+              <thead>
+                <tr>
+                  <th scope="col">Zona</th>
+                  <th scope="col">Costo estimado</th>
+                  <th scope="col">Tiempo estimado</th>
+                </tr>
+              </thead>
+              <tbody data-shipping-table>
+                <tr><th scope="row">Santo Domingo</th><td>desde RD$___</td><td>Ej. 24–48 horas</td></tr>
+                <tr><th scope="row">Interior del país</th><td>desde RD$___</td><td>Ej. 2–4 días laborables</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="shipping-table__hint">El costo de envío se confirma según tu zona al coordinar tu pedido por WhatsApp.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Garantía -->
+    <section class="info-section info-section--alt section" id="garantia" aria-labelledby="garantia-title">
+      <div class="container info-section__grid">
+        <div class="info-section__intro">
+          <p class="eyebrow"><span class="eyebrow__line" aria-hidden="true"></span>Garantía</p>
+          <h2 id="garantia-title">Tu compra, <em>respaldada</em></h2>
+          <p>Si tu producto llega dañado o no funciona, avísanos por WhatsApp dentro de las <strong data-warranty-hours>48</strong> horas de recibido, con fotos o video del detalle.</p>
+          <p>Coordinamos contigo la revisión y la solución por WhatsApp (cambio o reparación según el caso). Cada caso lo revisamos directamente contigo, sin promesas que no podamos cumplir.</p>
+          <a class="btn btn--ghost" href="#" data-wa-general>Reportar un problema</a>
+        </div>
+        <div class="info-section__card warranty-card">
+          <span class="warranty-card__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.4-2.9 7.8-7 9-4.1-1.2-7-4.6-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>
+          </span>
+          <h3>¿Cómo reportarlo?</h3>
+          <ol class="warranty-steps">
+            <li>Escríbenos por WhatsApp dentro de las <strong data-warranty-hours>48</strong> horas de recibido.</li>
+            <li>Envía fotos o un video corto mostrando el problema.</li>
+            <li>Revisamos el caso y coordinamos contigo el cambio o la solución.</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- Testimonios -->
+    <section class="testimonials section" id="testimonios" aria-labelledby="testimonios-title" data-testimonials-section hidden>
+      <div class="container">
+        <div class="section-head section-head--catalog">
+          <div>
+            <p class="eyebrow"><span class="eyebrow__line" aria-hidden="true"></span>Opiniones reales</p>
+            <h2 id="testimonios-title">Clientes que <em>ya compraron</em></h2>
+          </div>
+          <p class="section-head__copy">Comentarios compartidos por personas que pidieron en Cueva Boutique.</p>
+        </div>
+        <div class="testimonials__grid" data-testimonials-grid></div>
+      </div>
+    </section>
+
     <!-- Preguntas frecuentes -->
     <section class="faq section" id="faq" aria-labelledby="faq-title">
       <div class="container faq__grid">
@@ -2114,7 +2212,27 @@
         <div class="faq__list">
           <details>
             <summary>¿Hacen envíos a todo el país?<span aria-hidden="true">+</span></summary>
-            <p>Sí. Hacemos envíos a todo el país. Coordinamos la entrega por WhatsApp y el pago es contra entrega.</p>
+            <p>Sí. Hacemos envíos a todo el país y coordinamos la entrega por WhatsApp. <strong>El costo de envío se confirma según tu zona.</strong></p>
+            <div class="shipping-table-wrap">
+              <table class="shipping-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Zona</th>
+                    <th scope="col">Costo estimado</th>
+                    <th scope="col">Tiempo estimado</th>
+                  </tr>
+                </thead>
+                <tbody data-shipping-table>
+                  <tr><th scope="row">Santo Domingo</th><td>desde RD$___</td><td>Ej. 24–48 horas</td></tr>
+                  <tr><th scope="row">Interior del país</th><td>desde RD$___</td><td>Ej. 2–4 días laborables</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>Los montos y tiempos son de ejemplo y pueden variar según la zona. Más detalles en <a href="#envios">Envíos y entregas</a>.</p>
+          </details>
+          <details>
+            <summary>¿Qué hago si mi producto llega dañado o no funciona?<span aria-hidden="true">+</span></summary>
+            <p>Escríbenos por WhatsApp dentro de las <strong data-warranty-hours>48</strong> horas de recibido con fotos o un video corto del problema. Revisamos el caso y coordinamos contigo el cambio o la solución. Más detalles en <a href="#garantia">Garantía</a>.</p>
           </details>
           <details>
             <summary>¿Cómo puedo pagar?<span aria-hidden="true">+</span></summary>
@@ -2207,6 +2325,8 @@
           <li><a href="#tienda">La tienda</a></li>
           <li><a href="#ofertas">Ofertas flash</a></li>
           <li><a href="#puntos">Mis puntos</a></li>
+          <li><a href="#envios">Envíos y entregas</a></li>
+          <li><a href="#garantia">Garantía</a></li>
           <li><a href="#nosotros">Nosotros</a></li>
           <li><a href="#faq">Preguntas frecuentes</a></li>
         </ul>
@@ -2216,7 +2336,8 @@
         <h2>Atención</h2>
         <ul>
           <li><a href="#" data-wa-general>Pedidos por WhatsApp</a></li>
-          <li><a href="#faq">Envíos y pagos</a></li>
+          <li><a href="#envios">Envíos y entregas</a></li>
+          <li><a href="#garantia">Garantía</a></li>
           <li><a href="#contacto">Contacto</a></li>
           <li><a href="https://maps.app.goo.gl/Tfi6z1zHwcqzhkW3A?g_st=ac" target="_blank" rel="noopener noreferrer">Villa Consuelo, Santo Domingo</a></li>
           <li><a href="https://www.instagram.com/cueva_boutique?mdxt=MTh0ZnBxb3Bta3ZuaA==" target="_blank" rel="noopener noreferrer" data-instagram>@cueva_boutique</a></li>
@@ -2472,15 +2593,17 @@
     <div class="cart-panel__foot">
       <div class="cart-summary">
         <p class="cart-summary__row"><span>Productos</span><span data-cart-units>0</span></p>
-        <p class="cart-summary__row" data-cart-savings-row hidden><span>Ahorras con ofertas</span><span data-cart-savings>$0</span></p>
+        <p class="cart-summary__row"><span>Subtotal</span><span data-cart-subtotal>$0</span></p>
+        <p class="cart-summary__row" data-cart-savings-row hidden><span>Descuento flash / ofertas</span><span data-cart-savings>−$0</span></p>
         <p class="cart-summary__row" data-cart-redeem-row hidden><span>Canje Puntos Cueva</span><span data-cart-redeem-amount>−$0</span></p>
+        <p class="cart-summary__row" data-cart-points-row><span>Puntos Cueva que ganarás</span><span data-cart-points-total>+0 pts</span></p>
         <p class="cart-summary__total"><span>Total</span><strong data-cart-total>$0</strong></p>
       </div>
       <p class="cart-panel__note">Ofertas del día aplicadas. Tus puntos se acreditan al entregar. Pago contra entrega o transferencia a <strong>BHD</strong>, <strong>Banreservas</strong> y <strong>Popular</strong>.</p>
       <p class="cart-message" data-cart-message role="status" hidden></p>
       <a class="btn btn--whatsapp cart-checkout" href="#" data-cart-wa>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.5 14.4c-.3-.2-1.8-.9-2.1-1-.3-.1-.5-.2-.7.2-.2.3-.8 1-.9 1.2-.2.2-.3.2-.6.1-1.8-.9-3-1.6-4.2-3.6-.3-.6.3-.5.9-1.8.0-.2 0-.4 0-.6L9.2 6.7c-.2-.5-.4-.4-.6-.4h-.6c-.2 0-.6.1-.9.4-.3.3-1.2 1.1-1.2 2.8s1.2 3.3 1.4 3.5c.2.2 2.4 3.7 5.8 5.1 2.1.9 3 1 4 .8.6-.1 1.8-.7 2.1-1.5.3-.7.3-1.4.2-1.5-.1-.1-.3-.2-.6-.3z"/><path d="M12 2a10 10 0 0 0-8.5 15.3L2 22l4.8-1.4A10 10 0 1 0 12 2zm0 18.2c-1.6 0-3.1-.4-4.5-1.2l-.3-.2-3.1.9.9-3-.2-.3A8.2 8.2 0 1 1 12 20.2z"/></svg>
-        <span data-cart-wa-label>Pedir todo por WhatsApp</span>
+        <span data-cart-wa-label>Pedir por WhatsApp</span>
       </a>
       <button class="cart-clear" type="button" data-cart-clear>Vaciar carrito</button>
     </div>

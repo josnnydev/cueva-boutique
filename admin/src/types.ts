@@ -83,6 +83,7 @@ export type Stats = {
     inactive: number;
     withoutImage: number;
     updatedLast7Days: number;
+    stock99: Array<{ id: string; name: string; slug: string; isActive: boolean }>;
   };
   categories: Array<{ id: string; slug: string; name: string; count: number }>;
   prices: {
@@ -134,11 +135,34 @@ export type SiteSettings = {
   updatedAt: string;
 };
 
+export type ShippingZone = {
+  name: string;
+  cost: number | null;
+  time: string;
+};
+
+export type ShippingSettings = {
+  zones: ShippingZone[];
+};
+
+export type WarrantySettings = {
+  claimHours: number;
+};
+
+export type Testimonial = {
+  name: string;
+  product: string;
+  text: string;
+};
+
 export type Settings = {
   store: StoreSettings;
   dailyOffers: DailyOffersSettings;
   site: SiteSettings;
   build: { lastTriggeredAt?: string; lastTriggeredBy?: string };
+  shipping: ShippingSettings;
+  warranty: WarrantySettings;
+  testimonials: Testimonial[];
 };
 
 export type Release = {

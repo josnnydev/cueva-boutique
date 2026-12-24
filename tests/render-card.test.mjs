@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatMoney, mapCatalogProduct, renderCategoryFilters, renderProductCard } from "../scripts/render-card.mjs";
+import { formatMoney, mapCatalogProduct, renderCategoryFilters, renderProductCard, stockLabel } from "../scripts/render-card.mjs";
 
 const base = {
   anchor: "product-kz-zs10-pro-x",
@@ -117,16 +117,29 @@ test("la primera imagen es prioritaria y el resto carga en lazy", () => {
   assert.ok(!later.includes("fetchpriority"));
 });
 
-test("un producto agotado se muestra con cartel y sin botón de compra", () => {
-  const html = renderProductCard({ ...base, soldOut: true });
+test("un producto agotado se muestra con cartel y sin selector ni botón de compra", () => {
+  const html = renderProductCard({ ...base, soldOut: true, stockQuantity: 0 });
 
   assert.ok(html.includes("data-sold-out"));
   assert.ok(html.includes('data-offer-eligible="false"'));
   assert.ok(html.includes("is-sold-out"));
   assert.ok(html.includes("product-card__badge--soldout"));
-  assert.ok(html.includes(">Agotado</button>"));
+  assert.ok(html.includes(">Agotado</span>"));
   assert.ok(!html.includes("data-add-to-cart"));
+  assert.ok(!html.includes("data-product-options"));
+  assert.ok(!html.includes("data-card-qty"));
+  assert.ok(!html.includes(">Agotado</button>"));
   assert.ok(html.includes("data-share-product"));
+  assert.ok(html.includes("product-card__actions--single"));
+});
+
+test("stockLabel muestra Disponible para 99 y Quedan X para stock real bajo", () => {
+  assert.equal(stockLabel(99), "Disponible");
+  assert.equal(stockLabel(20), "Disponible");
+  assert.equal(stockLabel(5), "Quedan 5");
+  assert.equal(stockLabel(1), "Quedan 1");
+  assert.equal(stockLabel(0), "Agotado");
+  assert.equal(stockLabel(0, true), "Agotado");
 });
 
 test("un producto con stock, colores y micrófono muestra los controles de variante", () => {
@@ -144,7 +157,8 @@ test("un producto con stock, colores y micrófono muestra los controles de varia
   assert.ok(html.includes("data-microphone-select"));
   assert.ok(html.includes("data-card-qty-dec"));
   assert.ok(html.includes("data-card-qty-inc"));
-  assert.ok(html.includes("Disponible: 5"));
+  assert.ok(html.includes("Quedan 5"));
+  assert.ok(!html.includes("Disponible: 5"));
   assert.ok(html.includes("<option value=\"Negro\">Negro</option>"));
   assert.ok(html.includes("<option value=\"Azul\">Azul</option>"));
   assert.ok(html.includes("Con micrófono"));
@@ -160,7 +174,8 @@ test("un producto sin variantes conserva solo el control de cantidad", () => {
   assert.ok(!html.includes("data-color-select"));
   assert.ok(!html.includes("data-microphone-select"));
   assert.ok(html.includes("data-card-qty-value"));
-  assert.ok(html.includes("Disponible: 99"));
+  assert.ok(html.includes(">Disponible</small>"));
+  assert.ok(!html.includes("Disponible: 99"));
 });
 
 test("stock 0 se muestra agotado aunque is_active siga activo", () => {
@@ -231,7 +246,8 @@ test("mapCatalogProduct traduce el catálogo en vivo de la API", () => {
 
   const html = renderProductCard(mapped, 0);
   assert.ok(html.includes('data-stock="1"'));
-  assert.ok(html.includes("Disponible: 1"));
+  assert.ok(html.includes("Quedan 1"));
+  assert.ok(!html.includes("Disponible: 1"));
   assert.ok(!html.includes("data-sold-out"));
   assert.equal((html.match(/<option value="Rojo">Rojo<\/option>/g) || []).length, 1);
 });
@@ -246,7 +262,8 @@ test("mapCatalogProduct marca agotado si la API trae soldOut o stock 0", () => {
     category: { slug: "cables", name: "Cables" }
   });
   assert.equal(soldOut.soldOut, true);
-  assert.ok(renderProductCard(soldOut, 0).includes(">Agotado</button>"));
+  assert.ok(renderProductCard(soldOut, 0).includes(">Agotado</span>"));
+  assert.ok(!renderProductCard(soldOut, 0).includes("data-add-to-cart"));
 
   const zeroStock = mapCatalogProduct({
     slug: "y",

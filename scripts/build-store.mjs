@@ -83,6 +83,71 @@ function sanitizeColors(value) {
   return colors.slice(0, 12);
 }
 
+function cleanText(value, max) {
+  return String(value ?? "").trim().slice(0, max);
+}
+
+function sanitizeStoreContent({ shipping, warranty, testimonials }) {
+  const rawZones =
+    shipping && typeof shipping === "object" && Array.isArray(shipping.zones)
+      ? shipping.zones
+      : [];
+  const zones = [];
+  for (const item of rawZones) {
+    if (!item || typeof item !== "object") continue;
+    const name = cleanText(item.name, 60);
+    if (!name) continue;
+    const rawCost = item.cost;
+    const cost =
+      rawCost === null || rawCost === undefined || rawCost === ""
+        ? null
+        : Number(rawCost);
+    zones.push({
+      name,
+      cost:
+        cost !== null && Number.isFinite(cost) && cost >= 0
+          ? Math.round(cost * 100) / 100
+          : null,
+      time: cleanText(item.time, 80)
+    });
+    if (zones.length >= 6) break;
+  }
+  const fallbackZones = [
+    { name: "Santo Domingo", cost: null, time: "Ej. 24–48 horas" },
+    { name: "Interior del país", cost: null, time: "Ej. 2–4 días laborables" }
+  ];
+
+  const rawHours = Math.round(
+    Number(warranty && typeof warranty === "object" ? warranty.claimHours : 48)
+  );
+  const claimHours =
+    Number.isFinite(rawHours) && rawHours >= 1 && rawHours <= 720 ? rawHours : 48;
+
+  const rawTestimonials = Array.isArray(testimonials)
+    ? testimonials
+    : testimonials &&
+        typeof testimonials === "object" &&
+        Array.isArray(testimonials.items)
+      ? testimonials.items
+      : [];
+  const items = [];
+  for (const entry of rawTestimonials) {
+    if (!entry || typeof entry !== "object") continue;
+    const name = cleanText(entry.name, 60);
+    const product = cleanText(entry.product, 80);
+    const text = cleanText(entry.text, 240);
+    if (name.length < 2 || product.length < 2 || text.length < 5) continue;
+    items.push({ name, product, text });
+    if (items.length >= 6) break;
+  }
+
+  return {
+    shipping: { zones: zones.length ? zones : fallbackZones },
+    warranty: { claimHours },
+    testimonials: items
+  };
+}
+
 function applySiteUrl(text) {
   if (!PUBLIC_SITE_URL) return text;
   let result = text;
@@ -207,7 +272,7 @@ function formatDateDisplay(value) {
   return `${match[3]}/${match[2]}/${match[1]}`;
 }
 
-async function updateRuntimeConfig({ store, site, offers }) {
+async function updateRuntimeConfig({ store, site, offers, content }) {
   const file = path.join(dist, "js", "config.js");
   if (!existsSync(file)) return;
 
@@ -236,6 +301,14 @@ async function updateRuntimeConfig({ store, site, offers }) {
       .map((key) => `    ${key}: ${JSON.stringify(offers[key])}`)
       .join(",\n");
     text = text.replace(/dailyOffers:\s*\{[\s\S]*?\n  \}/, `dailyOffers: {\n${block}\n  }`);
+  }
+
+  if (content) {
+    const serialized = JSON.stringify(content, null, 2)
+      .split("\n")
+      .map((line, index) => (index === 0 ? `  content: ${line}` : `  ${line}`))
+      .join("\n");
+    text = text.replace(/content:\s*\{[\s\S]*?\n  \}/, serialized);
   }
 
   // Puntos Cueva: config/puntos.json es la fuente única de verdad.
@@ -352,7 +425,7 @@ async function generateCatalog() {
     supabase
       .from("settings")
       .select("key,value")
-      .in("key", ["store", "site", "daily_offers"])
+      .in("key", ["store", "site", "daily_offers", "shipping", "warranty", "testimonials"])
       .limit(10),
     supabase
       .from("product_images")
@@ -378,6 +451,11 @@ async function generateCatalog() {
   const rows = (productsResult.data || [])
     .filter((row) => row.category && row.category.is_active !== false)
     .sort((a, b) => {
+      const isSoldOut = (row) =>
+        row.is_active === false ||
+        Math.max(0, Math.floor(Number(row.stock_quantity ?? 0))) <= 0;
+      const soldOutOrder = Number(isSoldOut(a)) - Number(isSoldOut(b));
+      if (soldOutOrder !== 0) return soldOutOrder;
       const categoryOrder = Number(a.category.sort_order || 0) - Number(b.category.sort_order || 0);
       if (categoryOrder !== 0) return categoryOrder;
       const sortOrder = Number(a.sort_order || 0) - Number(b.sort_order || 0);
@@ -392,6 +470,16 @@ async function generateCatalog() {
   const storeRow = (settingsResult.data || []).find((row) => row.key === "store");
   const siteRow = (settingsResult.data || []).find((row) => row.key === "site");
   const offersRow = (settingsResult.data || []).find((row) => row.key === "daily_offers");
+  const settingValue = (key) =>
+    (settingsResult.data || []).find((row) => row.key === key)?.value;
+  const hasContentSettings = ["shipping", "warranty", "testimonials"].some(
+    (key) => settingValue(key) !== undefined
+  );
+  const content = sanitizeStoreContent({
+    shipping: settingValue("shipping"),
+    warranty: settingValue("warranty"),
+    testimonials: settingValue("testimonials")
+  });
   const store = (storeRow?.value || {});
   const site = (siteRow?.value || {});
   const rawOffers =
@@ -578,7 +666,7 @@ async function generateCatalog() {
   const assetStamp = Date.now().toString(36);
   html = html.replace(/\?v=[\d.]+/g, `?v=${version}-${assetStamp}`);
 
-  await updateRuntimeConfig({ store, site, offers });
+  await updateRuntimeConfig({ store, site, offers, content: hasContentSettings ? content : null });
 
   await fs.writeFile(indexPath, html, "utf8");
 

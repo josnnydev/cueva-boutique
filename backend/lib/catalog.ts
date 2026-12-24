@@ -1,5 +1,9 @@
 import { getSupabase, publicImageUrl } from "./supabase";
 import { sha1Hex } from "./crypto";
+import {
+  sanitizeStoreContent,
+  type StoreContent
+} from "./content";
 
 export type CatalogProduct = {
   id: string;
@@ -50,6 +54,7 @@ export type PublicCatalog = {
     currencySymbol: string;
   };
   dailyOffers: Record<string, unknown>;
+  content: StoreContent;
   categories: Array<{ id: string; slug: string; name: string; count: number }>;
   products: CatalogProduct[];
   generatedAt: string;
@@ -155,8 +160,15 @@ export async function buildCatalog(): Promise<PublicCatalog> {
     supabase
       .from("settings")
       .select("key, value")
-      .in("key", ["store", "daily_offers", "site"])
-      .limit(10),
+      .in("key", [
+        "store",
+        "daily_offers",
+        "site",
+        "shipping",
+        "warranty",
+        "testimonials"
+      ])
+      .limit(20),
     supabase
       .from("product_images")
       .select("product_id, storage_path, thumb_path, alt, width, height, is_primary, sort_order")
@@ -180,9 +192,17 @@ export async function buildCatalog(): Promise<PublicCatalog> {
 
   const activeCategories = new Set((categoriesResult.data || []).map((row) => row.slug));
 
+  const isSoldOutRow = (row: any) =>
+    row.is_active === false ||
+    Math.max(0, Math.floor(number(row.stock_quantity, 0))) <= 0;
+
   const productRows = (productsResult.data || [])
     .filter((row: any) => row.category && activeCategories.has(row.category.slug))
     .sort((a: any, b: any) => {
+      // Los agotados siempre van al final: primero en la vista general y
+      // también al filtrar por categoría.
+      const soldOutOrder = Number(isSoldOutRow(a)) - Number(isSoldOutRow(b));
+      if (soldOutOrder !== 0) return soldOutOrder;
       const categoryOrder = number(a.category.sort_order) - number(b.category.sort_order);
       if (categoryOrder !== 0) return categoryOrder;
       const sortOrder = number(a.sort_order) - number(b.sort_order);
@@ -195,6 +215,13 @@ export async function buildCatalog(): Promise<PublicCatalog> {
   const dailyOffers = sanitizeDailyOffers(
     settingObject(settingsResult.data, "daily_offers")
   );
+  const content = sanitizeStoreContent({
+    shipping: settingObject(settingsResult.data, "shipping"),
+    warranty: settingObject(settingsResult.data, "warranty"),
+    testimonials:
+      (settingsResult.data || []).find((item) => item.key === "testimonials")
+        ?.value ?? []
+  });
 
   const counts = new Map<string, number>();
   for (const row of productRows) {
@@ -275,6 +302,7 @@ export async function buildCatalog(): Promise<PublicCatalog> {
       currencySymbol: String(store.currencySymbol || "$")
     },
     dailyOffers,
+    content,
     categories,
     products,
     generatedAt: new Date().toISOString()

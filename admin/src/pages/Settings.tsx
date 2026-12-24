@@ -5,7 +5,10 @@ import type {
   DailyOffersSettings,
   Release,
   Settings as SettingsType,
-  StoreSettings
+  ShippingSettings,
+  StoreSettings,
+  Testimonial,
+  WarrantySettings
 } from "../types";
 
 const DEFAULT_STORE: StoreSettings = {
@@ -30,6 +33,15 @@ const DEFAULT_OFFERS: DailyOffersSettings = {
   seed: 484
 };
 
+const DEFAULT_SHIPPING: ShippingSettings = {
+  zones: [
+    { name: "Santo Domingo", cost: null, time: "Ej. 24–48 horas" },
+    { name: "Interior del país", cost: null, time: "Ej. 2–4 días laborables" }
+  ]
+};
+
+const DEFAULT_WARRANTY: WarrantySettings = { claimHours: 48 };
+
 function nextPatch(version: string): string {
   const parts = version.split(".").map((part) => Number(part));
   if (parts.length !== 3 || parts.some((part) => !Number.isFinite(part))) return "1.2.0";
@@ -41,6 +53,9 @@ export default function Settings() {
   const [settings, setSettings] = useState<SettingsType | null>(null);
   const [store, setStore] = useState<StoreSettings>(DEFAULT_STORE);
   const [offers, setOffers] = useState<DailyOffersSettings>(DEFAULT_OFFERS);
+  const [shipping, setShipping] = useState<ShippingSettings>(DEFAULT_SHIPPING);
+  const [warranty, setWarranty] = useState<WarrantySettings>(DEFAULT_WARRANTY);
+  const [testimonials, setTestimonials] = useState<Testimonial[]>([]);
   const [releases, setReleases] = useState<Release[]>([]);
   const [version, setVersion] = useState("1.2.0");
   const [notes, setNotes] = useState("");
@@ -63,6 +78,14 @@ export default function Settings() {
       setSettings(loaded);
       setStore({ ...DEFAULT_STORE, ...loaded.store });
       setOffers({ ...DEFAULT_OFFERS, ...loaded.dailyOffers });
+      setShipping({
+        zones:
+          loaded.shipping && loaded.shipping.zones && loaded.shipping.zones.length
+            ? loaded.shipping.zones
+            : DEFAULT_SHIPPING.zones
+      });
+      setWarranty({ ...DEFAULT_WARRANTY, ...(loaded.warranty || {}) });
+      setTestimonials(Array.isArray(loaded.testimonials) ? loaded.testimonials : []);
       setReleases(releaseResponse.items);
       setVersion(nextPatch(loaded.site.version || "1.1.0"));
     } catch (caught) {
@@ -87,17 +110,76 @@ export default function Settings() {
     setOffers((current) => ({ ...current, [key]: value }));
   }
 
+  function updateZone(index: number, patch: Partial<ShippingSettings["zones"][number]>) {
+    setShipping((current) => ({
+      zones: current.zones.map((zone, zoneIndex) =>
+        zoneIndex === index ? { ...zone, ...patch } : zone
+      )
+    }));
+  }
+
+  function addZone() {
+    setShipping((current) =>
+      current.zones.length >= 6
+        ? current
+        : { zones: [...current.zones, { name: "", cost: null, time: "" }] }
+    );
+  }
+
+  function removeZone(index: number) {
+    setShipping((current) =>
+      current.zones.length <= 1
+        ? current
+        : { zones: current.zones.filter((_, zoneIndex) => zoneIndex !== index) }
+    );
+  }
+
+  function updateTestimonial(index: number, patch: Partial<Testimonial>) {
+    setTestimonials((current) =>
+      current.map((item, itemIndex) =>
+        itemIndex === index ? { ...item, ...patch } : item
+      )
+    );
+  }
+
+  function addTestimonial() {
+    setTestimonials((current) =>
+      current.length >= 6 ? current : [...current, { name: "", product: "", text: "" }]
+    );
+  }
+
+  function removeTestimonial(index: number) {
+    setTestimonials((current) => current.filter((_, itemIndex) => itemIndex !== index));
+  }
+
   async function saveSettings(event: FormEvent) {
     event.preventDefault();
     setSaving(true);
     setError("");
 
+    const cleanTestimonials = testimonials
+      .map((item) => ({
+        name: item.name.trim(),
+        product: item.product.trim(),
+        text: item.text.trim()
+      }))
+      .filter((item) => item.name || item.product || item.text);
+
     try {
       const updated = await api<SettingsType>("/settings", {
         method: "PUT",
-        body: JSON.stringify({ store, dailyOffers: offers })
+        body: JSON.stringify({
+          store,
+          dailyOffers: offers,
+          shipping,
+          warranty,
+          testimonials: cleanTestimonials
+        })
       });
       setSettings(updated);
+      setShipping(updated.shipping || DEFAULT_SHIPPING);
+      setWarranty(updated.warranty || DEFAULT_WARRANTY);
+      setTestimonials(updated.testimonials || []);
       show("Ajustes guardados.", "success");
     } catch (caught) {
       const message =
@@ -388,6 +470,161 @@ export default function Settings() {
               <small>0 = automático (cantidad + 1).</small>
             </label>
           </div>
+        </section>
+
+        <section className="card">
+          <h2>Envíos y entregas</h2>
+          <p className="muted">
+            Tabla por zona de la tienda. Deja el costo vacío para mostrar
+            «desde RD$___» (valor de ejemplo) hasta confirmar el precio. Los
+            tiempos también son editables.
+          </p>
+          {shipping.zones.map((zone, index) => (
+            <div className="settings-row" key={index}>
+              <label className="field">
+                <span>Zona</span>
+                <input
+                  value={zone.name}
+                  onChange={(event) => updateZone(index, { name: event.target.value })}
+                  maxLength={60}
+                  placeholder="Ej. Santo Domingo"
+                  required
+                />
+              </label>
+              <label className="field">
+                <span>Costo RD$</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={zone.cost === null ? "" : zone.cost}
+                  onChange={(event) =>
+                    updateZone(index, {
+                      cost:
+                        event.target.value === ""
+                          ? null
+                          : Number(event.target.value)
+                    })
+                  }
+                  placeholder="Vacío = ___"
+                />
+              </label>
+              <label className="field">
+                <span>Tiempo estimado</span>
+                <input
+                  value={zone.time}
+                  onChange={(event) => updateZone(index, { time: event.target.value })}
+                  maxLength={80}
+                  placeholder="Ej. 24–48 horas"
+                />
+              </label>
+              <button
+                type="button"
+                className="btn btn--danger btn--small"
+                onClick={() => removeZone(index)}
+                disabled={shipping.zones.length <= 1}
+              >
+                Quitar
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="btn btn--ghost btn--small"
+            onClick={addZone}
+            disabled={shipping.zones.length >= 6}
+          >
+            + Agregar zona
+          </button>
+        </section>
+
+        <section className="card">
+          <h2>Garantía</h2>
+          <p className="muted">
+            Plazo para reportar un producto dañado o que no funciona. Se muestra
+            en la sección de garantía y en las preguntas frecuentes.
+          </p>
+          <label className="field">
+            <span>Horas para reportar (ej. 48)</span>
+            <input
+              type="number"
+              min="1"
+              max="720"
+              value={warranty.claimHours}
+              onChange={(event) =>
+                setWarranty({ claimHours: Number(event.target.value) })
+              }
+              required
+            />
+            <small>Máximo 720 horas (30 días).</small>
+          </label>
+        </section>
+
+        <section className="card settings-card--wide">
+          <h2>Clientes que ya compraron</h2>
+          <p className="muted">
+            Testimonios reales de clientes (máximo 6). Si la lista queda vacía,
+            la sección se oculta en la tienda. No inventes comentarios: usa solo
+            mensajes reales con permiso.
+          </p>
+          {testimonials.map((item, index) => (
+            <div className="testimonial-edit" key={index}>
+              <div className="form-grid">
+                <label className="field">
+                  <span>Nombre</span>
+                  <input
+                    value={item.name}
+                    onChange={(event) =>
+                      updateTestimonial(index, { name: event.target.value })
+                    }
+                    maxLength={60}
+                    placeholder="Ej. Ana P."
+                    required
+                  />
+                </label>
+                <label className="field">
+                  <span>Producto</span>
+                  <input
+                    value={item.product}
+                    onChange={(event) =>
+                      updateTestimonial(index, { product: event.target.value })
+                    }
+                    maxLength={80}
+                    placeholder="Ej. KZ ZS10 Pro X"
+                    required
+                  />
+                </label>
+                <label className="field field--wide">
+                  <span>Comentario corto</span>
+                  <textarea
+                    value={item.text}
+                    onChange={(event) =>
+                      updateTestimonial(index, { text: event.target.value })
+                    }
+                    maxLength={240}
+                    rows={2}
+                    placeholder="Texto corto del cliente"
+                    required
+                  />
+                </label>
+              </div>
+              <button
+                type="button"
+                className="btn btn--danger btn--small"
+                onClick={() => removeTestimonial(index)}
+              >
+                Quitar testimonio
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="btn btn--ghost btn--small"
+            onClick={addTestimonial}
+            disabled={testimonials.length >= 6}
+          >
+            + Agregar testimonio
+          </button>
         </section>
 
         <div className="settings-actions">

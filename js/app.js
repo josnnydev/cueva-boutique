@@ -174,10 +174,117 @@
     }
   }
 
-  window.CuevaStore = { applySettings: applySiteSettings };
+  function shippingCostLabel(cost) {
+    if (cost === null || cost === undefined || cost === "") {
+      return "desde RD$___";
+    }
+    var number = Number(cost);
+    if (!isFinite(number) || number < 0) {
+      return "desde RD$___";
+    }
+    return "desde " + formatMoney(number).replace(/^\$/, "RD$");
+  }
+
+  function applyStoreContent(content) {
+    var data = content && typeof content === "object" ? content : {};
+    var zones =
+      data.shipping && Array.isArray(data.shipping.zones)
+        ? data.shipping.zones
+        : [];
+
+    if (zones.length) {
+      document.querySelectorAll("[data-shipping-table]").forEach(function (tbody) {
+        tbody.textContent = "";
+        zones.forEach(function (zone) {
+          if (!zone || typeof zone !== "object") {
+            return;
+          }
+          var row = document.createElement("tr");
+          var nameCell = document.createElement("th");
+          nameCell.scope = "row";
+          nameCell.textContent = String(zone.name || "");
+
+          var costCell = document.createElement("td");
+          costCell.textContent = shippingCostLabel(zone.cost);
+
+          var timeCell = document.createElement("td");
+          timeCell.textContent = String(zone.time || "Por confirmar");
+
+          row.appendChild(nameCell);
+          row.appendChild(costCell);
+          row.appendChild(timeCell);
+          tbody.appendChild(row);
+        });
+      });
+    }
+
+    var hours =
+      data.warranty && Number.isFinite(Number(data.warranty.claimHours))
+        ? Math.max(1, Math.round(Number(data.warranty.claimHours)))
+        : 48;
+    document.querySelectorAll("[data-warranty-hours]").forEach(function (el) {
+      el.textContent = String(hours);
+    });
+
+    var section = document.querySelector("[data-testimonials-section]");
+    var grid = document.querySelector("[data-testimonials-grid]");
+    if (section && grid) {
+      grid.textContent = "";
+      var testimonials = Array.isArray(data.testimonials)
+        ? data.testimonials.filter(function (item) {
+            return (
+              item &&
+              typeof item === "object" &&
+              String(item.name || "").trim() &&
+              String(item.product || "").trim() &&
+              String(item.text || "").trim()
+            );
+          })
+        : [];
+
+      if (!testimonials.length) {
+        section.hidden = true;
+        return;
+      }
+
+      testimonials.slice(0, 6).forEach(function (item) {
+        var card = document.createElement("article");
+        card.className = "testimonial-card";
+
+        var quote = document.createElement("p");
+        quote.className = "testimonial-card__text";
+        quote.textContent = "“" + String(item.text).trim() + "”";
+
+        var footer = document.createElement("footer");
+        footer.className = "testimonial-card__footer";
+
+        var name = document.createElement("strong");
+        name.textContent = String(item.name).trim();
+
+        var product = document.createElement("span");
+        product.textContent = String(item.product).trim();
+
+        footer.appendChild(name);
+        footer.appendChild(product);
+        card.appendChild(quote);
+        card.appendChild(footer);
+        grid.appendChild(card);
+      });
+      section.hidden = false;
+    }
+  }
+
+  window.CuevaStore = {
+    applySettings: applySiteSettings,
+    applyContent: applyStoreContent
+  };
   document.addEventListener("cueva:settings", function (event) {
     applySiteSettings(event.detail);
   });
+  document.addEventListener("cueva:content", function (event) {
+    applyStoreContent(event.detail);
+  });
+  applyStoreContent(cfg.content);
 
   document.querySelectorAll("[data-wa-general]").forEach(function (link) {
     link.href = generalHref;
@@ -196,10 +303,35 @@
      ---------------------------------------------------------------------- */
   var productCards = [];
 
+  function cardStockText(card) {
+    if (cardSoldOut(card)) {
+      return "Agotado";
+    }
+    var stock = cardStock(card);
+    if (stock <= 0) {
+      return "Agotado";
+    }
+    if (stock >= 6) {
+      // 99 es el stock de relleno: solo se muestra "Disponible" sin número.
+      return "Disponible";
+    }
+    return "Quedan " + stock;
+  }
+
+  function refreshStockLabels() {
+    productCards.forEach(function (card) {
+      var label = card.querySelector("[data-card-stock]");
+      if (label) {
+        label.textContent = cardStockText(card);
+      }
+    });
+  }
+
   function refreshProductCards() {
     productCards = Array.prototype.slice.call(
       document.querySelectorAll("[data-product-card]")
     );
+    refreshStockLabels();
   }
 
   refreshProductCards();
@@ -342,6 +474,10 @@
   }
 
   function setCardBadge(card, discount) {
+    // Los agotados conservan siempre la etiqueta "Agotado".
+    if (cardSoldOut(card) || card.hasAttribute("data-sold-out")) {
+      return;
+    }
     var media = card.querySelector(".product-card__media");
     if (!media) {
       return;
@@ -443,9 +579,9 @@
     offersDayKey = dayKey(today);
     updateFlashLists(picks);
 
-    // Si el visitante está viendo una categoría o un descuento, refresca.
-    if (typeof currentFilter !== "undefined" && currentFilter && currentFilter !== "all") {
-      applyFilter(currentFilter);
+    // Refresca la vista combinada (categoría, búsqueda, precio y disponibles).
+    if (typeof applyCatalogFilters === "function") {
+      applyCatalogFilters();
     }
 
     renderCart();
@@ -500,6 +636,9 @@
   var cartItemsEl = document.querySelector("[data-cart-items]");
   var cartEmptyEl = document.querySelector("[data-cart-empty]");
   var cartTotalEl = document.querySelector("[data-cart-total]");
+  var cartSubtotalEl = document.querySelector("[data-cart-subtotal]");
+  var cartPointsTotalEl = document.querySelector("[data-cart-points-total]");
+  var cartPointsRow = document.querySelector("[data-cart-points-row]");
   var cartUnitsEl = document.querySelector("[data-cart-units]");
   var cartSavingsEl = document.querySelector("[data-cart-savings]");
   var cartSavingsRow = document.querySelector("[data-cart-savings-row]");
@@ -632,7 +771,7 @@
     if (cartWaLabel) {
       cartWaLabel.textContent = busy
         ? "Guardando pedido…"
-        : "Pedir todo por WhatsApp";
+        : "Pedir por WhatsApp";
     }
   }
 
@@ -1104,6 +1243,7 @@
 
     lines.push(
       "",
+      "El costo de envío se confirma según tu zona.",
       "Pago: contra entrega o transferencia (BHD, Banreservas o Popular).",
       "¿Me confirman disponibilidad y entrega?"
     );
@@ -1152,6 +1292,7 @@
 
     lines.push(
       "",
+      "El costo de envío se confirma según tu zona.",
       "Pago: contra entrega o transferencia (BHD, Banreservas o Popular).",
       "¿Me confirman disponibilidad y entrega?"
     );
@@ -1202,6 +1343,7 @@
 
     lines.push(
       "",
+      "El costo de envío se confirma según tu zona.",
       "Pago: contra entrega o transferencia (BHD, Banreservas o Popular).",
       "Pedido web: " + String(pedido.id || "").slice(0, 8) + ".",
       "¿Me confirman disponibilidad y entrega?"
@@ -1217,6 +1359,7 @@
 
     var entries = cartEntries();
     var subtotal = 0;
+    var regularSubtotal = 0;
     var units = 0;
     var savings = 0;
 
@@ -1224,6 +1367,7 @@
 
     entries.forEach(function (entry) {
       subtotal += entry.lineTotal;
+      regularSubtotal += entry.base * entry.quantity;
       units += entry.quantity;
       savings += (entry.base - entry.price) * entry.quantity;
       var lineMax = Math.min(
@@ -1234,6 +1378,7 @@
     });
 
     subtotal = Math.round(subtotal * 100) / 100;
+    regularSubtotal = Math.round(regularSubtotal * 100) / 100;
     savings = Math.round(savings * 100) / 100;
 
     var telefono = normalizarTelefono(customer.telefono);
@@ -1353,6 +1498,19 @@
       cartPhoneHint.textContent = telefono
         ? "Guardamos tus puntos con este número."
         : "Escribe un WhatsApp de 10 dígitos (809, 829 o 849).";
+    }
+
+    if (cartSubtotalEl) {
+      cartSubtotalEl.textContent = formatMoney(regularSubtotal);
+    }
+
+    if (cartPointsTotalEl) {
+      cartPointsTotalEl.textContent =
+        "+" + formatearPuntos(ganados) + (ganados === 1 ? " pt" : " pts");
+    }
+
+    if (cartPointsRow) {
+      cartPointsRow.hidden = isEmpty;
     }
 
     if (cartTotalEl) {
@@ -2374,16 +2532,33 @@
      Filtros del catálogo
      ---------------------------------------------------------------------- */
   var filterButtons = [];
+  var priceFilterButtons = [];
 
   function refreshFilterButtons() {
     filterButtons = Array.prototype.slice.call(
       document.querySelectorAll("[data-filter]")
+    );
+    priceFilterButtons = Array.prototype.slice.call(
+      document.querySelectorAll("[data-price-filter]")
     );
   }
 
   refreshFilterButtons();
   var emptyState = document.querySelector("[data-empty]");
   var currentFilter = "all";
+  var currentPriceFilter = "all";
+  var currentSearch = "";
+  var onlyAvailable = false;
+  var catalogSearchInput = document.querySelector("[data-catalog-search]");
+  var catalogAvailableInput = document.querySelector("[data-filter-available]");
+
+  function normalizeSearchText(value) {
+    var text = String(value || "").toLocaleLowerCase("es");
+    if (text.normalize) {
+      text = text.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    }
+    return text.replace(/\s+/g, " ").trim();
+  }
 
   function matchesFilter(card, filter) {
     if (filter === "all") {
@@ -2397,19 +2572,49 @@
     return card.getAttribute("data-category") === filter;
   }
 
-  function applyFilter(filter, options) {
+  function matchesPrice(card, priceFilter) {
+    if (!priceFilter || priceFilter === "all") {
+      return true;
+    }
+    var price = cardPricing(card).price;
+    if (priceFilter === "lt500") return price < 500;
+    if (priceFilter === "500-1000") return price >= 500 && price < 1000;
+    if (priceFilter === "1000-1500") return price >= 1000 && price <= 1500;
+    if (priceFilter === "gt1500") return price > 1500;
+    return true;
+  }
+
+  function matchesSearch(card) {
+    if (!currentSearch) {
+      return true;
+    }
+    var name = normalizeSearchText(card.getAttribute("data-name") || "");
+    return name.indexOf(currentSearch) !== -1;
+  }
+
+  function applyCatalogFilters(options) {
     var settings = options || {};
     var visibleCount = 0;
-    currentFilter = filter;
 
     filterButtons.forEach(function (button) {
-      var isActive = button.getAttribute("data-filter") === filter;
+      var isActive = button.getAttribute("data-filter") === currentFilter;
+      button.classList.toggle("is-active", isActive);
+      button.setAttribute("aria-pressed", String(isActive));
+    });
+
+    priceFilterButtons.forEach(function (button) {
+      var isActive =
+        button.getAttribute("data-price-filter") === currentPriceFilter;
       button.classList.toggle("is-active", isActive);
       button.setAttribute("aria-pressed", String(isActive));
     });
 
     productCards.forEach(function (card) {
-      var show = matchesFilter(card, filter);
+      var show =
+        matchesFilter(card, currentFilter) &&
+        matchesPrice(card, currentPriceFilter) &&
+        matchesSearch(card) &&
+        (!onlyAvailable || !cardSoldOut(card));
       card.hidden = !show;
       card.classList.remove("is-filtering");
 
@@ -2437,12 +2642,17 @@
 
     if (settings.focus) {
       var activeButton = filterButtons.find(function (button) {
-        return button.getAttribute("data-filter") === filter;
+        return button.getAttribute("data-filter") === currentFilter;
       });
       if (activeButton) {
         activeButton.focus({ preventScroll: true });
       }
     }
+  }
+
+  function applyFilter(filter, options) {
+    currentFilter = filter;
+    applyCatalogFilters(options);
   }
 
   // Delegación: también cubre las categorías nuevas del catálogo remoto.
@@ -2466,9 +2676,45 @@
     });
   });
 
+  if (catalogSearchInput) {
+    catalogSearchInput.addEventListener("input", function () {
+      currentSearch = normalizeSearchText(catalogSearchInput.value);
+      applyCatalogFilters();
+    });
+  }
+
+  if (catalogAvailableInput) {
+    catalogAvailableInput.addEventListener("change", function () {
+      onlyAvailable = Boolean(catalogAvailableInput.checked);
+      applyCatalogFilters();
+    });
+  }
+
+  var priceFiltersEl = document.querySelector(".price-filters");
+  if (priceFiltersEl) {
+    priceFiltersEl.addEventListener("click", function (event) {
+      var button = event.target.closest("[data-price-filter]");
+      if (!button || !priceFiltersEl.contains(button)) {
+        return;
+      }
+      currentPriceFilter = button.getAttribute("data-price-filter") || "all";
+      applyCatalogFilters();
+    });
+  }
+
+  function resetCatalogFilters() {
+    currentFilter = "all";
+    currentPriceFilter = "all";
+    currentSearch = "";
+    onlyAvailable = false;
+    if (catalogSearchInput) catalogSearchInput.value = "";
+    if (catalogAvailableInput) catalogAvailableInput.checked = false;
+    applyCatalogFilters();
+  }
+
   document.querySelectorAll("[data-clear-filter]").forEach(function (button) {
     button.addEventListener("click", function () {
-      applyFilter("all");
+      resetCatalogFilters();
     });
   });
 

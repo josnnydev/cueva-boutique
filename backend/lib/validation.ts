@@ -203,6 +203,35 @@ export const settingsSchema = z.object({
       updatedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
     })
     .partial()
+    .optional(),
+  shipping: z
+    .object({
+      zones: z
+        .array(
+          z.object({
+            name: z.string().trim().min(2).max(60),
+            cost: z.number().min(0).max(100000).nullable(),
+            time: z.string().trim().max(80)
+          })
+        )
+        .min(1)
+        .max(6)
+    })
+    .optional(),
+  warranty: z
+    .object({
+      claimHours: z.coerce.number().int().min(1).max(720)
+    })
+    .optional(),
+  testimonials: z
+    .array(
+      z.object({
+        name: z.string().trim().min(2).max(60),
+        product: z.string().trim().min(2).max(80),
+        text: z.string().trim().min(5).max(240)
+      })
+    )
+    .max(6)
     .optional()
 });
 

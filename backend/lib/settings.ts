@@ -2,6 +2,12 @@ import type { z } from "zod";
 import { env } from "./env";
 import { getSupabase } from "./supabase";
 import { audit, type AdminUser } from "./auth";
+import {
+  sanitizeShipping,
+  sanitizeStoreContent,
+  sanitizeTestimonials,
+  sanitizeWarranty
+} from "./content";
 import { AppError } from "./errors";
 import { releaseSchema, settingsSchema } from "./validation";
 
@@ -11,7 +17,15 @@ export async function getSettings() {
   const { data, error } = await getSupabase()
     .from("settings")
     .select("key,value,updated_at")
-    .in("key", ["store", "daily_offers", "site", "build"]);
+    .in("key", [
+      "store",
+      "daily_offers",
+      "site",
+      "build",
+      "shipping",
+      "warranty",
+      "testimonials"
+    ]);
 
   if (error) throw error;
 
@@ -20,11 +34,20 @@ export async function getSettings() {
     result[row.key] = row.value;
   }
 
+  const content = sanitizeStoreContent({
+    shipping: result.shipping,
+    warranty: result.warranty,
+    testimonials: result.testimonials
+  });
+
   return {
     store: result.store || {},
     dailyOffers: result.daily_offers || {},
     site: result.site || {},
-    build: result.build || {}
+    build: result.build || {},
+    shipping: content.shipping,
+    warranty: content.warranty,
+    testimonials: content.testimonials
   };
 }
 
@@ -45,6 +68,18 @@ export async function updateSettings(input: SettingsInput, actor: AdminUser) {
   }
   if (input.site) {
     updates.push({ key: "site", value: { ...current.site, ...input.site } });
+  }
+  if (input.shipping) {
+    updates.push({ key: "shipping", value: sanitizeShipping(input.shipping) });
+  }
+  if (input.warranty) {
+    updates.push({ key: "warranty", value: sanitizeWarranty(input.warranty) });
+  }
+  if (input.testimonials) {
+    updates.push({
+      key: "testimonials",
+      value: sanitizeTestimonials(input.testimonials)
+    });
   }
 
   if (!updates.length) {

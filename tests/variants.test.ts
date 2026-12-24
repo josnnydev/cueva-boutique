@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { pedidoPuntosSchema, productSchema } from "../backend/lib/validation";
+import { pedidoPuntosSchema, productSchema, settingsSchema } from "../backend/lib/validation";
+import { sanitizeStoreContent } from "../backend/lib/content";
 
 const categoryId = "11111111-1111-4111-8111-111111111111";
 
@@ -79,4 +80,69 @@ test("pedidoPuntosSchema valida cantidad y tipo de micrófono", () => {
     }).success,
     false
   );
+});
+
+
+test("settingsSchema valida envíos, garantía y testimonios editables", () => {
+  const parsed = settingsSchema.parse({
+    shipping: {
+      zones: [
+        { name: "Santo Domingo", cost: null, time: "Ej. 24–48 horas" },
+        { name: "Interior del país", cost: 350, time: "Ej. 2–4 días" }
+      ]
+    },
+    warranty: { claimHours: 48 },
+    testimonials: [
+      { name: "Ana P.", product: "KZ ZS10 Pro X", text: "Llegó rápido y suena excelente." }
+    ]
+  });
+
+  assert.equal(parsed.shipping?.zones[0].cost, null);
+  assert.equal(parsed.warranty?.claimHours, 48);
+  assert.equal(parsed.testimonials?.length, 1);
+
+  assert.equal(
+    settingsSchema.safeParse({
+      shipping: { zones: [] }
+    }).success,
+    false
+  );
+  assert.equal(
+    settingsSchema.safeParse({
+      testimonials: Array.from({ length: 7 }, () => ({
+        name: "Ana",
+        product: "Producto",
+        text: "Comentario"
+      }))
+    }).success,
+    false
+  );
+});
+
+
+test("sanitizeStoreContent usa valores por defecto sin inventar testimonios ni precios", () => {
+  const defaults = sanitizeStoreContent({});
+  assert.equal(defaults.shipping.zones.length, 2);
+  assert.equal(defaults.shipping.zones[0].cost, null);
+  assert.equal(defaults.shipping.zones[0].name, "Santo Domingo");
+  assert.equal(defaults.warranty.claimHours, 48);
+  assert.deepEqual(defaults.testimonials, []);
+
+  const custom = sanitizeStoreContent({
+    shipping: {
+      zones: [
+        { name: "Santo Domingo", cost: "250.555", time: "24 h" },
+        { name: "", cost: 100, time: "x" }
+      ]
+    },
+    warranty: { claimHours: 900 },
+    testimonials: [
+      { name: "Ana", product: "KZ", text: "Buen producto" },
+      { name: "X", product: "Y", text: "corto" }
+    ]
+  });
+  assert.equal(custom.shipping.zones.length, 1);
+  assert.equal(custom.shipping.zones[0].cost, 250.56);
+  assert.equal(custom.warranty.claimHours, 48);
+  assert.equal(custom.testimonials.length, 1);
 });

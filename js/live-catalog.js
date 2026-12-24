@@ -144,6 +144,14 @@
       });
     }
 
+    if (data.content) {
+      if (window.CuevaStore && typeof window.CuevaStore.applyContent === "function") {
+        window.CuevaStore.applyContent(data.content);
+      } else {
+        document.dispatchEvent(new CustomEvent("cueva:content", { detail: data.content }));
+      }
+    }
+
     // app.js y gallery.js escuchan estos eventos para recalcular ofertas,
     // filtros, carrito y galerías con las tarjetas nuevas.
     document.dispatchEvent(new CustomEvent("cueva:catalog"));

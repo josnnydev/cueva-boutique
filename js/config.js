@@ -58,6 +58,20 @@ window.CUEVA_CONFIG = {
     telefonoPrefijos: ["809", "829", "849"]
   },
 
+  // Envíos, garantía y testimonios editables. El panel los guarda en Supabase
+  // y el build sincroniza esta copia; también puedes editar estos valores a
+  // mano como respaldo si la API no responde.
+  content: {
+    shipping: {
+      zones: [
+        { name: "Santo Domingo", cost: null, time: "Ej. 24–48 horas" },
+        { name: "Interior del país", cost: null, time: "Ej. 2–4 días laborables" }
+      ]
+    },
+    warranty: { claimHours: 48 },
+    testimonials: []
+  },
+
   // El catálogo viaja dentro del HTML generado en cada build.
   // La tienda no consulta Supabase ni las Functions al cargar.
 };

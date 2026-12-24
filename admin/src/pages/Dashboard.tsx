@@ -79,6 +79,25 @@ export default function Dashboard() {
         </Link>
       </header>
 
+      {stats.products.stock99.length > 0 && (
+        <div className="alert alert--warn" role="status">
+          <strong>Revisa el stock:</strong> {stats.products.stock99.length}{" "}
+          {stats.products.stock99.length === 1 ? "producto sigue" : "productos siguen"} con
+          stock 99 de relleno (se muestra solo «Disponible» hasta que pongas el stock real).
+          {" "}
+          <span>
+            {stats.products.stock99
+              .slice(0, 8)
+              .map((product) => product.name)
+              .join(", ")}
+            {stats.products.stock99.length > 8
+              ? ` y ${stats.products.stock99.length - 8} más`
+              : ""}
+            .
+          </span>
+        </div>
+      )}
+
       <section className="stats-grid" aria-label="Estadísticas principales">
         <article className="stat-card">
           <span className="stat-card__label">Productos disponibles</span>

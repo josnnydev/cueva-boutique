@@ -18,9 +18,13 @@ La tienda pública consulta `/api/public/catalog` en cada carga con caché corta
 ### Tienda
 
 - 43 productos reales en 7 categorías: audífonos, cables, accesorios, relojes, lifestyle, perfumes y vapeo y nicotina.
-- Carrito con cantidades, total, ahorro y pedido completo por WhatsApp.
+- Carrito con cantidades editables, subtotal, descuento flash, Puntos Cueva que ganarás, total y un solo pedido completo por WhatsApp (el pedido individual sigue funcionando).
 - Ofertas flash diarias: 6 productos distintos por día, 3 con 15% y 3 con 10%.
-- Contador de oferta hasta medianoche, filtros por categoría/descuento y botón Compartir.
+- Contador de oferta hasta medianoche, buscador por nombre, filtros por categoría/descuento/rango de precio, «solo disponibles» y botón Compartir, todo sin recargar la página.
+- Agotados visibles al final de su categoría y de la vista general: foto en gris, etiqueta «Agotado» y sin selector de cantidad ni botón de pedir.
+- Stock visible: «Disponible» (sin número cuando es stock de relleno 99) o «Quedan X» cuando el stock real es de 5 o menos.
+- Secciones «Envíos y entregas» (tabla por zona con costo/tiempo editables y «desde RD$___» como valor de ejemplo) y «Garantía» (plazo editable para reportar daños); el mensaje de WhatsApp recuerda que el costo de envío se confirma según la zona.
+- Sección «Clientes que ya compraron» con hasta 6 testimonios reales editables; se oculta si no hay testimonios.
 - Imagen vertical (1080 × 1920) para el estado de WhatsApp con foto, nombre, descripción y precio: se genera en el navegador desde el diálogo Compartir y se puede descargar o enviar.
 - Variantes por producto: stock disponible, colores y opción con/sin micrófono; los agotados siguen visibles con el cartel «Agotado» y quedan fuera de las ofertas.
 - Registro anónimo de visitas con `sendBeacon`: cuenta páginas y productos vistos sin guardar IPs ni datos personales.
@@ -40,7 +44,8 @@ La tienda pública consulta `/api/public/catalog` en cada carga con caché corta
 - Marcar productos como disponibles o agotados: los agotados siguen visibles con el cartel «Agotado», pero no se pueden comprar. También se puede elegir si participan en la rotación diaria.
 - CRUD de categorías con orden y visibilidad.
 - Pedidos y Puntos Cueva: consulta de pedidos, cambio de estado, ajustes de puntos, canje y acreditación al entregar.
-- Ajustes de tienda, ofertas y publicación de versiones.
+- Ajustes de tienda, ofertas, envíos por zona, plazo de garantía, testimonios y publicación de versiones.
+- Alerta en el dashboard y marca en productos con stock 99 de relleno para confirmar el stock real.
 - Historial de versiones, registro de actividad y cambio de contraseña.
 - **Estadísticas de visitas:** visitas de hoy, 7 y 30 días, visitantes únicos por día, gráfico diario, top 10 de páginas/productos y origen del tráfico (Instagram, Facebook, WhatsApp, Google y directo).
 - Diseño responsive para usar desde el móvil.

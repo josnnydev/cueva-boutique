@@ -8,7 +8,7 @@ export async function getStats() {
       supabase
         .from("products")
         .select(
-          "id,is_active,stock_quantity,price,category_id,base_discount,compare_at_price,offer_eligible,updated_at,images:product_images(id)"
+          "id,name,slug,is_active,stock_quantity,price,category_id,base_discount,compare_at_price,offer_eligible,updated_at,images:product_images(id)"
         )
         .limit(5000),
       supabase
@@ -55,6 +55,21 @@ export async function getStats() {
     (product: any) =>
       new Date(product.updated_at).getTime() > Date.now() - 7 * 24 * 60 * 60 * 1000
   ).length;
+  // Stock 99 es el valor de relleno con el que se migraron productos sin
+  // inventario real. El admin avisa cuáles siguen pendientes de confirmar.
+  const stock99 = products
+    .filter(
+      (product: any) =>
+        product.is_active !== false &&
+        Math.floor(Number(product.stock_quantity)) === 99
+    )
+    .map((product: any) => ({
+      id: product.id,
+      name: product.name,
+      slug: product.slug,
+      isActive: Boolean(product.is_active)
+    }))
+    .sort((a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, "es"));
 
   const byCategory = new Map<string, number>();
   for (const product of active) {
@@ -79,7 +94,8 @@ export async function getStats() {
       active: active.length,
       inactive: products.length - active.length,
       withoutImage,
-      updatedLast7Days
+      updatedLast7Days,
+      stock99
     },
     categories,
     prices: {
